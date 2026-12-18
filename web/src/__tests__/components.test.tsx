@@ -1,0 +1,222 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { App } from '../App.tsx';
+import { DrillsAndRulesPanel } from '../components/DrillsAndRulesPanel.tsx';
+import { ForensicLab } from '../components/ForensicLab.tsx';
+import { MemoryProbeModal } from '../components/MemoryProbeModal.tsx';
+import { TableArena } from '../components/TableArena.tsx';
+import {
+  createCombatHudContract,
+  DEFAULT_RULE_CONFIG,
+  ProbeInstance,
+} from '../types/protocol.ts';
+import {
+  INITIAL_USER_MEMORY_PROFILE,
+  SAMPLE_FORENSIC_REPORT,
+} from '../utils/sampleData.ts';
+
+describe('Minimalist UI Workspaces & Accessibility Tests', () => {
+  it('navigates the 3 top-level tabs via ArrowLeft/ArrowRight keyboard shortcuts', () => {
+    render(<App />);
+    const arenaTab = screen.getByRole('tab', { name: /Arena/i });
+    const forensicTab = screen.getByRole('tab', { name: /Forensic Lab/i });
+    const drillsTab = screen.getByRole('tab', { name: /Drills & Rules/i });
+
+    expect(arenaTab).toHaveAttribute('aria-selected', 'true');
+    arenaTab.focus();
+    fireEvent.keyDown(arenaTab, { key: 'ArrowRight' });
+    expect(forensicTab).toHaveAttribute('aria-selected', 'true');
+
+    fireEvent.keyDown(forensicTab, { key: 'ArrowRight' });
+    expect(drillsTab).toHaveAttribute('aria-selected', 'true');
+
+    fireEvent.keyDown(drillsTab, { key: 'ArrowLeft' });
+    expect(forensicTab).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('enforces No-Assistance Combat Mode HUD and makes table inert during active probe', () => {
+    const hud = createCombatHudContract('CombatStandard');
+    const { container } = render(
+      <TableArena
+        isActiveTab={true}
+        snapshot={null}
+        memoryLevel={2}
+        assistanceMode="CombatStandard"
+        hudContract={hud}
+        probeActive={true}
+        tableWasmStatus="unavailable"
+        aiWasmStatus="unavailable"
+        wasmError="Pending M5b"
+        lastError={null}
+        lastProbeAck={null}
+        onToggleCombatMode={vi.fn()}
+        onStartRound={vi.fn()}
+        onSubmitAction={vi.fn()}
+        onPreviewSampleProbe={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('combat-hud-enforced')).toBeInTheDocument();
+    expect(screen.queryByTestId('hud-card-counter')).toBeNull();
+    expect(screen.getByTestId('center-trick')).toHaveClass(
+      'arena-table-stage--veiled',
+    );
+    expect(container.querySelector('[aria-hidden="true"]')).toBeInTheDocument();
+  });
+
+  it('opens MemoryProbeModal via native <dialog> and submits 1-attempt MissingSuitRecall answer', () => {
+    const probe: ProbeInstance = {
+      probeId: 77,
+      kind: 'MissingSuitRecall',
+      firedAtEventSeq: 6,
+      lastRelevantEventSeq: 4,
+      playedCardsAtFire: 7,
+      window: 'TrickBoundary',
+      payload: { type: 'MissingSuit', rank: 12, polarity: 'Unseen' },
+      timeoutMs: 7000,
+    };
+    const onSubmit = vi.fn();
+
+    render(
+      <MemoryProbeModal
+        probe={probe}
+        memoryLevel={1}
+        assistanceMode="CombatStandard"
+        timerPolicy={{ type: 'UntimedPractice' }}
+        strictBlindProbeHand={false}
+        onSubmit={onSubmit}
+      />,
+    );
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveAttribute('open');
+
+    // Select ♠ (bit 1) and ♥ (bit 8) => suitMask = 9
+    fireEvent.click(screen.getByRole('button', { name: /Bích/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Cơ/i }));
+
+    const submitBtn = screen.getByRole('button', { name: /Xác nhận/i });
+    fireEvent.click(submitBtn);
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit.mock.calls[0]?.[0]).toBe(77);
+    expect(onSubmit.mock.calls[0]?.[1]).toEqual({
+      type: 'SuitMask',
+      suitMask: 9,
+    });
+    expect(onSubmit.mock.calls[0]?.[3]).toBe(false);
+    expect(submitBtn).toBeDisabled();
+  });
+
+  it('supports TrickSequenceReconstruction ordered chip assembly in Level 5 probes', () => {
+    const probe: ProbeInstance = {
+      probeId: 88,
+      kind: 'TrickSequenceReconstruction',
+      firedAtEventSeq: 12,
+      lastRelevantEventSeq: 10,
+      playedCardsAtFire: 16,
+      window: 'TrickBoundary',
+      payload: {
+        type: 'TrickSequence',
+        trickIndex: 2,
+        candidateChips: [
+          { type: 'Pass', eventSeq: 11, player: 2 },
+          {
+            type: 'Play',
+            eventSeq: 10,
+            player: 1,
+            combo: { kind: { type: 'Single' }, mask: 1, highCard: 0 },
+            isCut: false,
+          },
+        ],
+      },
+      timeoutMs: 12000,
+    };
+    const onSubmit = vi.fn();
+
+    render(
+      <MemoryProbeModal
+        probe={probe}
+        memoryLevel={5}
+        assistanceMode="CombatStandard"
+        timerPolicy={{ type: 'UntimedPractice' }}
+        strictBlindProbeHand={false}
+        onSubmit={onSubmit}
+      />,
+    );
+
+    const submitBtn = screen.getByRole('button', { name: /Xác nhận/i });
+    expect(submitBtn).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Tempo: Cóc/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Predator: Bỏ lượt/i }));
+
+    expect(submitBtn).not.toBeDisabled();
+    fireEvent.click(submitBtn);
+    expect(onSubmit.mock.calls[0]?.[1]).toEqual({
+      type: 'OrderedTrickSteps',
+      indices: [1, 0],
+    });
+  });
+
+  it('renders 52-card Forensic Matrix and 6-class error taxonomy in ForensicLab', () => {
+    render(<ForensicLab report={SAMPLE_FORENSIC_REPORT} />);
+
+    const matrix = screen.getByTestId('forensic-52-matrix');
+    expect(matrix.querySelectorAll('.matrix-card-cell')).toHaveLength(52);
+    expect(screen.getByText('6-Class Memory Error Taxonomy')).toBeInTheDocument();
+    expect(screen.getByText(/Retention Decay & Exposure Lag/i)).toBeInTheDocument();
+  });
+
+  it('displays 5 Memory Levels with Master AI invariance guarantee in DrillsAndRulesPanel', () => {
+    const onChangeLevel = vi.fn();
+    render(
+      <DrillsAndRulesPanel
+        memoryLevel={2}
+        assistanceMode="CombatStandard"
+        cadence="Standard"
+        timerPolicy={{ type: 'StrictTimed', autoSubmitOnExpire: true }}
+        strictBlindProbeHand={false}
+        ruleConfig={DEFAULT_RULE_CONFIG}
+        aiBudget="Master450"
+        profile={INITIAL_USER_MEMORY_PROFILE}
+        wasmReady={false}
+        onChangeMemoryLevel={onChangeLevel}
+        onChangeAssistanceMode={vi.fn()}
+        onChangeCadence={vi.fn()}
+        onChangeTimerPolicy={vi.fn()}
+        onChangeStrictBlindHand={vi.fn()}
+        onChangeRuleConfig={vi.fn()}
+        onChangeAiBudget={vi.fn()}
+        onLaunchDrill={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByText(/Master AI: 100% Locked \(Zero Nerf\)/i),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /L5 · Grandmaster 52/i }));
+    expect(onChangeLevel).toHaveBeenCalledWith(5);
+  });
+
+  it('supports Arena UI preview card selection and keyboard shortcuts (S, Esc, Space)', () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Xem thử tay bài/i }));
+    const card3Spades = screen.getByRole('button', { name: /3 Bích/i });
+    fireEvent.click(card3Spades);
+    expect(card3Spades).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.keyDown(window, { key: 's' });
+    expect(screen.getByRole('button', { name: /Xếp bài \(Chất\)/i })).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { code: 'Space' });
+    expect(screen.getByText(/Chế độ UI Preview chưa nối WASM/i)).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: /3 Bích/i })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+  });
+});

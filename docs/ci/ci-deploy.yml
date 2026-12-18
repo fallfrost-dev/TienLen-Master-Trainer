@@ -1,0 +1,81 @@
+name: CI Build & Auto-Deploy PWA
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  verify-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain & wasm32 target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Run full Rust workspace test suite
+        run: cargo test --workspace --release
+
+      - name: Build WASM C-ABI binary
+        run: |
+          cargo build -p tienlen-wasm --target wasm32-unknown-unknown --release
+          mkdir -p web/public/wasm
+          cp target/wasm32-unknown-unknown/release/tienlen_wasm.wasm web/public/wasm/tienlen_wasm.wasm
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web dependencies, run Vitest, and build offline PWA
+        working-directory: web
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Verify precache manifest includes WASM & Web Workers
+        working-directory: web/dist
+        run: |
+          test -f manifest.webmanifest
+          test -f sw.js
+          test -f precache-manifest.json
+          test -f wasm/tienlen_wasm.wasm
+          grep -q "wasm/tienlen_wasm.wasm" precache-manifest.json
+          grep -q "ai.worker-" precache-manifest.json
+          grep -q "table.worker-" precache-manifest.json
+
+      - name: Upload GitHub Pages artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist
+
+  deploy-pages:
+    if: github.event_name != 'pull_request'
+    needs: verify-and-build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

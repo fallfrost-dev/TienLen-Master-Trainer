@@ -1,0 +1,18 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/tienlen-core",
+    "crates/tienlen-ai",
+    "crates/tienlen-memory",
+    "crates/tienlen-cli",
+    "crates/tienlen-wasm",
+]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+
+[profile.dev]
+opt-level = 1

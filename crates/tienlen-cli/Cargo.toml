@@ -1,0 +1,10 @@
+[package]
+name = "tienlen-cli"
+version = "0.1.0"
+edition = "2021"
+description = "Multi-threaded self-play benchmark, SPSA/CEM optimizer, endgame verification, and Quality Gate CLI."
+
+[dependencies]
+tienlen-core = { path = "../tienlen-core" }
+tienlen-ai = { path = "../tienlen-ai" }
+tienlen-memory = { path = "../tienlen-memory" }

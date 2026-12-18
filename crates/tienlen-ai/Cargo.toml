@@ -1,0 +1,8 @@
+[package]
+name = "tienlen-ai"
+version = "0.1.0"
+edition = "2021"
+description = "Master AI engine for Tiến Lên Miền Nam: HandDecomposition, BeliefModel, SO-ISMCTS, Exact Endgame Solver, 3 tactical styles."
+
+[dependencies]
+tienlen-core = { path = "../tienlen-core" }

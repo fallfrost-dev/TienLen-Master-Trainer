@@ -1,0 +1,14 @@
+[package]
+name = "tienlen-wasm"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-dependency C-ABI WASM bridge for Web Workers in browser UI."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+path = "src/lib.rs"
+
+[dependencies]
+tienlen-core = { path = "../tienlen-core" }
+tienlen-ai = { path = "../tienlen-ai" }
+tienlen-memory = { path = "../tienlen-memory" }

@@ -1,0 +1,8 @@
+[package]
+name = "tienlen-memory"
+version = "0.1.0"
+edition = "2021"
+description = "5-level Tiến Lên memory training engine, random recall probes, forensic post-match error analytics, and adaptive drills."
+
+[dependencies]
+tienlen-core = { path = "../tienlen-core" }

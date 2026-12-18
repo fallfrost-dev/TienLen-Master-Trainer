@@ -1,0 +1,8 @@
+[package]
+name = "tienlen-core"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-dependency competitive Tiến Lên Miền Nam game engine, bitmask combo representation, and anti-cheat AiView boundary."
+
+[lib]
+path = "src/lib.rs"

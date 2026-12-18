@@ -1,0 +1,219 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { DrillsAndRulesPanel } from '../components/DrillsAndRulesPanel.tsx';
+import { ForensicLab } from '../components/ForensicLab.tsx';
+import { TableArena } from '../components/TableArena.tsx';
+import {
+  AI_BUDGET_MS,
+  createCombatHudContract,
+  DEFAULT_RULE_CONFIG,
+} from '../types/protocol.ts';
+import {
+  INITIAL_USER_MEMORY_PROFILE,
+  SAMPLE_FORENSIC_REPORT,
+} from '../utils/sampleData.ts';
+import {
+  appendMatchRecord,
+  createBackupPayload,
+  getDefaultPreferences,
+  loadMatchHistory,
+  loadPreferences,
+  resetAllLocalProgress,
+  restoreBackupPayload,
+  savePreferences,
+  validateAndParseBackup,
+} from '../utils/storage.ts';
+import { updateProfileFromReport } from '../utils/profile.ts';
+
+describe('Milestone 8: PWA Storage, Backup, Mobile Arena & Zero AI Nerf', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('defaults AI thinking budget to Master450 (450ms) and preserves Master strength in preferences', () => {
+    const prefs = getDefaultPreferences();
+    expect(prefs.aiBudget).toBe('Master450');
+    expect(AI_BUDGET_MS[prefs.aiBudget]).toBe(450);
+
+    savePreferences({ ...prefs, mobileHandLayout: 'rows', batterySaver: true });
+    const loaded = loadPreferences();
+    expect(loaded.aiBudget).toBe('Master450');
+    expect(loaded.mobileHandLayout).toBe('rows');
+    expect(loaded.batterySaver).toBe(true);
+  });
+
+  it('exports, validates, and restores full TrainerBackupV1 JSON with profile + matchHistory', async () => {
+    const prefs = { ...getDefaultPreferences(), memoryLevel: 4 as const };
+    const updatedProfile = updateProfileFromReport(
+      INITIAL_USER_MEMORY_PROFILE,
+      SAMPLE_FORENSIC_REPORT,
+    );
+    const history = await appendMatchRecord([15, -5, -5, -5], SAMPLE_FORENSIC_REPORT);
+    expect(history).toHaveLength(1);
+
+    const payload = createBackupPayload(updatedProfile, prefs, history);
+    const json = JSON.stringify(payload);
+    const parsed = validateAndParseBackup(json);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    await resetAllLocalProgress();
+    expect(await loadMatchHistory()).toHaveLength(0);
+
+    await restoreBackupPayload(parsed.data);
+    expect(loadPreferences().memoryLevel).toBe(4);
+    expect(await loadMatchHistory()).toHaveLength(1);
+
+    const bad = validateAndParseBackup('{"schemaVersion":99,"app":"other"}');
+    expect(bad.ok).toBe(false);
+
+    const partialHistoryBackup = JSON.stringify({
+      schemaVersion: 1,
+      app: 'tienlen-master-trainer',
+      profile: updatedProfile,
+      prefs: {},
+      matchHistory: [
+        { id: 'broken', playedAtIso: '2026-12-18', roundScores: [0, 0, 0, 0], report: {} },
+      ],
+    });
+    const sanitizedPartial = validateAndParseBackup(partialHistoryBackup);
+    expect(sanitizedPartial.ok).toBe(true);
+    if (sanitizedPartial.ok) {
+      expect(sanitizedPartial.data.matchHistory).toHaveLength(0);
+    }
+  });
+
+  it('supports touch swipe multi-select across 13 cards and mobile layout toggling in TableArena', () => {
+    const onChangeLayout = vi.fn();
+    render(
+      <TableArena
+        isActiveTab={true}
+        snapshot={null}
+        memoryLevel={2}
+        assistanceMode="CombatStandard"
+        hudContract={createCombatHudContract('CombatStandard')}
+        probeActive={false}
+        tableWasmStatus="unavailable"
+        aiWasmStatus="unavailable"
+        wasmError={null}
+        lastError={null}
+        lastProbeAck={null}
+        mobileHandLayout="fan"
+        onChangeMobileHandLayout={onChangeLayout}
+        onToggleCombatMode={vi.fn()}
+        onStartRound={vi.fn()}
+        onSubmitAction={vi.fn()}
+        onPreviewSampleProbe={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Xem thử tay bài/i }));
+
+    const layoutBtn = screen.getByRole('button', {
+      name: /Chuyển bố cục tay bài trên điện thoại/i,
+    });
+    fireEvent.click(layoutBtn);
+    expect(onChangeLayout).toHaveBeenCalledWith('rows');
+
+    const hand = screen.getByRole('group', { name: /Tay bài 13 lá/i });
+    const card3s = screen.getByRole('button', { name: /3 Bích/i });
+    const card3d = screen.getByRole('button', { name: /3 Rô/i });
+    const card5c = screen.getByRole('button', { name: /5 Chuồn/i });
+
+    // Mock elementFromPoint for jsdom swipe multi-select verification
+    const origElFromPoint = document.elementFromPoint;
+    let currentHit: Element = card3s;
+    document.elementFromPoint = () => currentHit;
+
+    try {
+      fireEvent.pointerDown(card3s, {
+        pointerType: 'touch',
+        button: 0,
+        clientX: 20,
+        clientY: 600,
+      });
+
+      currentHit = card3d;
+      fireEvent.pointerMove(hand, {
+        pointerType: 'touch',
+        clientX: 48,
+        clientY: 600,
+      });
+
+      currentHit = card5c;
+      fireEvent.pointerMove(hand, {
+        pointerType: 'touch',
+        clientX: 76,
+        clientY: 600,
+      });
+
+      // Fast swipe directly jumping from 3♦ -> 6♠ should interpolate 5♣ cleanly
+      currentHit = screen.getByRole('button', { name: /6 Bích/i });
+      fireEvent.pointerMove(hand, {
+        pointerType: 'touch',
+        clientX: 104,
+        clientY: 600,
+      });
+
+      // Release outside hand container (on window) must still close the swipe cleanly
+      fireEvent.pointerUp(window, {
+        pointerType: 'touch',
+        clientX: 104,
+        clientY: 200,
+      });
+    } finally {
+      document.elementFromPoint = origElFromPoint;
+    }
+
+    expect(card3s).toHaveAttribute('aria-pressed', 'true');
+    expect(card3d).toHaveAttribute('aria-pressed', 'true');
+    expect(card5c).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /6 Bích/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+
+  it('renders offline Match History switcher in ForensicLab and Backup controls in DrillsAndRulesPanel', () => {
+    const history = [
+      {
+        id: 'm1',
+        playedAtIso: '2026-12-18T13:00:00.000Z',
+        roundScores: [18, -6, -6, -6] as [number, number, number, number],
+        report: SAMPLE_FORENSIC_REPORT,
+      },
+    ];
+    render(<ForensicLab report={null} matchHistory={history} />);
+    expect(screen.getByText(/Offline Match History \(1\)/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /#1 · Hạng B/i }));
+    expect(screen.getByTestId('forensic-52-matrix')).toBeInTheDocument();
+
+    const onRunBenchmark = vi.fn().mockResolvedValue(undefined);
+    render(
+      <DrillsAndRulesPanel
+        memoryLevel={2}
+        assistanceMode="CombatStandard"
+        cadence="Standard"
+        timerPolicy={{ type: 'StrictTimed', autoSubmitOnExpire: true }}
+        strictBlindProbeHand={false}
+        ruleConfig={DEFAULT_RULE_CONFIG}
+        aiBudget="Master450"
+        profile={INITIAL_USER_MEMORY_PROFILE}
+        wasmReady={true}
+        matchHistory={history}
+        onChangeMemoryLevel={vi.fn()}
+        onChangeAssistanceMode={vi.fn()}
+        onChangeCadence={vi.fn()}
+        onChangeTimerPolicy={vi.fn()}
+        onChangeStrictBlindHand={vi.fn()}
+        onChangeRuleConfig={vi.fn()}
+        onChangeAiBudget={vi.fn()}
+        onRunBenchmark={onRunBenchmark}
+        onLaunchDrill={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Chạy Benchmark \(450ms\)/i }));
+    expect(onRunBenchmark).toHaveBeenCalledWith('Master450');
+  });
+});
