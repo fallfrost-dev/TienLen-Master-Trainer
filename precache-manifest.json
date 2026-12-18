@@ -1,0 +1,17 @@
+{
+  "version": "a9b8b6129f4b",
+  "precachePaths": [
+    "",
+    "index.html",
+    "assets/ai.worker-HL34GHGM.js",
+    "assets/index-CO_dpHt2.js",
+    "assets/index-CkUf25AH.css",
+    "assets/table.worker-ZAXTVoRm.js",
+    "icons/apple-touch-icon-180.png",
+    "icons/icon-192.png",
+    "icons/icon-512.png",
+    "icons/icon.svg",
+    "manifest.webmanifest",
+    "wasm/tienlen_wasm.wasm"
+  ]
+}
