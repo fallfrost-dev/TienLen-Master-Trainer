@@ -7,8 +7,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0b0e11",
-  "theme_color": "#0b0e11",
+  "background_color": "#09100d",
+  "theme_color": "#09100d",
   "lang": "vi",
   "categories": ["games", "education"],
   "icons": [

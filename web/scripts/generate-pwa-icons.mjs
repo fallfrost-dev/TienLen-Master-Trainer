@@ -79,38 +79,38 @@ function renderTacticalIcon(size) {
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const idx = (y * size + x) * 4;
-      // Opaque Obsidian canvas (#0B0E11 -> subtle vignette #12161B at center)
+      // Opaque Deep Pine Felt canvas (#09100D -> gentle center radial #12231D)
       const dx = (x - cx) / size;
       const dy = (y - cy) / size;
-      const radial = Math.max(0, 1 - Math.hypot(dx, dy) * 1.8);
-      rgba[idx] = Math.round(11 + radial * 9);
-      rgba[idx + 1] = Math.round(14 + radial * 10);
-      rgba[idx + 2] = Math.round(17 + radial * 13);
+      const radial = Math.max(0, 1 - Math.hypot(dx, dy) * 1.85);
+      rgba[idx] = Math.round(9 + radial * 9);
+      rgba[idx + 1] = Math.round(16 + radial * 19);
+      rgba[idx + 2] = Math.round(13 + radial * 16);
       rgba[idx + 3] = 255;
 
-      // Subtle hairline tactical ring (#242C36 -> #34404E)
+      // Subtle champagne hairline circle
       const dist = Math.hypot(x - cx, y - cy);
       const ringDist = Math.abs(dist - frameRadius);
-      if (ringDist < size * 0.012) {
-        const edge = 1 - ringDist / (size * 0.012);
-        blendPixel(rgba, idx, 52, 64, 78, edge * 0.9);
+      if (ringDist < size * 0.01) {
+        const edge = 1 - ringDist / (size * 0.01);
+        blendPixel(rgba, idx, 201, 169, 106, edge * 0.28);
       }
 
-      // Tilted back card silhouette (#1E252E with thin gold rim)
+      // Tilted back card silhouette (#15231E with warm edge)
       const rx = (x - cx) * Math.cos(-0.18) - (y - cy) * Math.sin(-0.18);
       const ry = (x - cx) * Math.sin(-0.18) + (y - cy) * Math.cos(-0.18);
       if (Math.abs(rx - size * 0.04) <= cardW && Math.abs(ry) <= cardH) {
-        blendPixel(rgba, idx, 25, 31, 38, 0.95);
+        blendPixel(rgba, idx, 21, 35, 30, 0.96);
         const rim = Math.min(
           cardW - Math.abs(rx - size * 0.04),
           cardH - Math.abs(ry),
         );
-        if (rim < size * 0.014) {
-          blendPixel(rgba, idx, 229, 169, 60, 0.45);
+        if (rim < size * 0.012) {
+          blendPixel(rgba, idx, 201, 169, 106, 0.35);
         }
       }
 
-      // Crisp Swiss Ivory foreground card (#F6F4EF)
+      // Warm Linen Ivory foreground card (#F5F1E8)
       const fx = x - cx + size * 0.025;
       const fy = y - cy;
       if (Math.abs(fx) <= cardW && Math.abs(fy) <= cardH) {
@@ -119,19 +119,18 @@ function renderTacticalIcon(size) {
           Math.max(0, Math.abs(fy) - (cardH - size * 0.04)),
         );
         if (cornerDist <= size * 0.04) {
-          blendPixel(rgba, idx, 246, 244, 239, 1);
-          // Gold left accent stripe
-          if (fx < -cardW + size * 0.024) {
-            blendPixel(rgba, idx, 229, 169, 60, 1);
+          blendPixel(rgba, idx, 245, 241, 232, 1);
+          // Champagne brass subtle accent bar
+          if (fx < -cardW + size * 0.022) {
+            blendPixel(rgba, idx, 201, 169, 106, 1);
           }
-          // Crimson Pig / Diamond emblem in center
-          const d = Math.abs(fx) / 0.85 + Math.abs(fy) / 1.1;
-          if (d <= outerDiamond * 0.62) {
-            blendPixel(rgba, idx, 200, 40, 56, 1);
+          // Rosewood Diamond emblem in center
+          const d = Math.abs(fx) / 0.82 + Math.abs(fy) / 1.12;
+          if (d <= outerDiamond * 0.58) {
+            blendPixel(rgba, idx, 181, 43, 53, 1);
           }
-          // Inner gold highlight pip
-          if (d <= innerDiamond * 0.34) {
-            blendPixel(rgba, idx, 229, 169, 60, 0.92);
+          if (d <= innerDiamond * 0.3) {
+            blendPixel(rgba, idx, 201, 169, 106, 0.92);
           }
         }
       }
@@ -151,15 +150,15 @@ for (const [name, size] of [
 }
 
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#0B0E11"/>
-  <circle cx="256" cy="256" r="176" fill="none" stroke="#34404E" stroke-width="6"/>
+  <rect width="512" height="512" fill="#09100D"/>
+  <circle cx="256" cy="256" r="176" fill="none" stroke="#C9A96A" stroke-opacity="0.24" stroke-width="4"/>
   <g transform="rotate(10 272 256)">
-    <rect x="164" y="100" width="212" height="312" rx="22" fill="#191F26" stroke="#E5A93C" stroke-opacity="0.45" stroke-width="5"/>
+    <rect x="164" y="100" width="212" height="312" rx="22" fill="#15231E" stroke="#C9A96A" stroke-opacity="0.35" stroke-width="4"/>
   </g>
-  <rect x="136" y="100" width="212" height="312" rx="22" fill="#F6F4EF"/>
-  <rect x="136" y="122" width="12" height="268" fill="#E5A93C"/>
-  <path d="M242 184 L300 256 L242 328 L184 256 Z" fill="#C82838"/>
-  <path d="M242 224 L268 256 L242 288 L216 256 Z" fill="#E5A93C"/>
+  <rect x="136" y="100" width="212" height="312" rx="22" fill="#F5F1E8"/>
+  <rect x="136" y="122" width="10" height="268" fill="#C9A96A"/>
+  <path d="M242 184 L300 256 L242 328 L184 256 Z" fill="#B52B35"/>
+  <path d="M242 224 L268 256 L242 288 L216 256 Z" fill="#C9A96A"/>
 </svg>
 `;
 fs.writeFileSync(path.join(ICONS_DIR, 'icon.svg'), svg, 'utf8');

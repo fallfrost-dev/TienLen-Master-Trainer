@@ -2,11 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DrillsAndRulesPanel } from './components/DrillsAndRulesPanel.tsx';
 import { ForensicLab } from './components/ForensicLab.tsx';
 import { MemoryProbeModal } from './components/MemoryProbeModal.tsx';
+import { SettingsSheet } from './components/SettingsSheet.tsx';
 import { TableArena } from './components/TableArena.tsx';
 import { OfflinePwaStatus, subscribePwaLifecycle } from './pwa/registerSw.ts';
 import {
-  AI_BUDGET_MS,
-  AiBudgetPreset,
   AssistanceMode,
   createCombatHudContract,
   DrillArchetype,
@@ -47,15 +46,42 @@ type WorkspaceTab = 'arena' | 'forensic' | 'drills';
 
 const TAB_ORDER: WorkspaceTab[] = ['arena', 'forensic', 'drills'];
 
-const TAB_LABELS: Record<WorkspaceTab, { full: string; short: string }> = {
-  arena: { full: 'Arena · Đấu Trường', short: 'Đấu Trường' },
-  forensic: { full: 'Forensic Lab · Giải Phẫu', short: 'Giải Phẫu' },
-  drills: { full: 'Drills & Rules · Luyện Tập', short: 'Luyện Tập' },
+const TAB_META: Record<WorkspaceTab, { label: string; a11yEn: string }> = {
+  arena: { label: 'Đấu Trường', a11yEn: 'Arena' },
+  forensic: { label: 'Giải Phẫu', a11yEn: 'Forensic Lab' },
+  drills: { label: 'Luyện Tập', a11yEn: 'Drills & Rules' },
+};
+
+const TabIcon: React.FC<{ tab: WorkspaceTab }> = ({ tab }) => {
+  switch (tab) {
+    case 'arena':
+      return (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+          <rect x="4" y="5" width="11" height="15" rx="2" />
+          <path d="M15 8h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7" />
+        </svg>
+      );
+    case 'forensic':
+      return (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+          <path d="M4 19h16M7 15V9M12 15V5M17 15v-3" strokeLinecap="round" />
+        </svg>
+      );
+    case 'drills':
+      return (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+          <circle cx="12" cy="12" r="8" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+      );
+  }
 };
 
 export const App: React.FC = () => {
   const [initialPrefs] = useState<AppPreferences>(() => loadPreferences());
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('arena');
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
   const [memoryLevel, setMemoryLevel] = useState<MemoryLevel>(
     initialPrefs.memoryLevel,
   );
@@ -69,12 +95,11 @@ export const App: React.FC = () => {
   const [strictBlindProbeHand, setStrictBlindProbeHand] = useState(
     initialPrefs.strictBlindProbeHand,
   );
+  const [trainingAidDimIllegal, setTrainingAidDimIllegal] = useState(false);
   const [ruleConfig, setRuleConfig] = useState<RuleConfig>(
     initialPrefs.ruleConfig,
   );
-  const [aiBudget, setAiBudget] = useState<AiBudgetPreset>(
-    initialPrefs.aiBudget,
-  );
+  const [aiBudget, setAiBudget] = useState(initialPrefs.aiBudget);
   const [mobileHandLayout, setMobileHandLayout] = useState<MobileHandLayout>(
     initialPrefs.mobileHandLayout,
   );
@@ -86,11 +111,12 @@ export const App: React.FC = () => {
     loadUserMemoryProfile(),
   );
   const [matchHistory, setMatchHistory] = useState<StoredMatchRecord[]>([]);
-  const [storagePersisted, setStoragePersisted] = useState<boolean | null>(null);
+  const [storagePersisted, setStoragePersisted] = useState<boolean | null>(
+    null,
+  );
   const [pwaStatus, setPwaStatus] = useState<OfflinePwaStatus | undefined>(
     undefined,
   );
-  const [installBannerDismissed, setInstallBannerDismissed] = useState(false);
 
   const idbHydratedRef = useRef(false);
   const applyUpdateRef = useRef<() => void>(() => {});
@@ -191,11 +217,16 @@ export const App: React.FC = () => {
     [engine.snapshot, assistanceMode, strictBlindProbeHand],
   );
 
+  const effectiveAssistanceMode: AssistanceMode =
+    engine.snapshot &&
+    hudContract.probeFeedback === 'ImmediateCorrection'
+      ? 'DrillFocused'
+      : assistanceMode;
+
   const activeProbe = engine.activeProbe ?? previewProbe;
   const wasmReady =
     engine.tableWasmStatus === 'ready' && engine.aiWasmStatus === 'ready';
 
-  // Auto-open Forensic Lab & persist UserMemoryProfile + MatchHistory when a live match finishes
   useEffect(() => {
     if (
       engine.forensicReport &&
@@ -208,9 +239,11 @@ export const App: React.FC = () => {
         saveUserMemoryProfile(updated);
         return updated;
       });
-      void appendMatchRecord(scores, engine.forensicReport).then((nextHistory) => {
-        setMatchHistory(nextHistory);
-      });
+      void appendMatchRecord(scores, engine.forensicReport).then(
+        (nextHistory) => {
+          setMatchHistory(nextHistory);
+        },
+      );
       setActiveTab('forensic');
     }
   }, [engine.forensicReport, engine.roundScores]);
@@ -231,13 +264,10 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleToggleCombatMode = useCallback((combat: boolean) => {
-    setAssistanceMode(combat ? 'CombatStandard' : 'DrillFocused');
-  }, []);
-
   const handleStartRound = useCallback(
     (drillArchetype?: DrillArchetype) => {
-      const seed = (Date.now() ^ Math.floor(Math.random() * 0xffff_ffff)) >>> 0;
+      const seed =
+        (Date.now() ^ Math.floor(Math.random() * 0xffff_ffff)) >>> 0;
       setPreviewProbe(null);
       setPreviewAck(null);
       engine.startRound({
@@ -281,7 +311,8 @@ export const App: React.FC = () => {
   );
 
   const handleExportBackup = useCallback(async () => {
-    const history = matchHistory.length > 0 ? matchHistory : await loadMatchHistory();
+    const history =
+      matchHistory.length > 0 ? matchHistory : await loadMatchHistory();
     const payload = createBackupPayload(profile, currentPreferences, history);
     return JSON.stringify(payload, null, 2);
   }, [matchHistory, profile, currentPreferences]);
@@ -305,7 +336,7 @@ export const App: React.FC = () => {
     setMatchHistory(parsed.data.matchHistory);
     return {
       ok: true,
-      message: `Đã khôi phục ${parsed.data.profile.totalMatches} trận + ${parsed.data.matchHistory.length} báo cáo lịch sử.`,
+      message: `Đã khôi phục ${parsed.data.profile.totalMatches} trận + ${parsed.data.matchHistory.length} báo cáo.`,
     };
   }, []);
 
@@ -324,24 +355,16 @@ export const App: React.FC = () => {
     setMatchHistory(next.matchHistory);
   }, []);
 
-  const showIosInstallHint =
-    !!pwaStatus?.isIosSafari &&
-    !pwaStatus.isStandalone &&
-    !installBannerDismissed;
-
   return (
     <div
-      className={`app-shell ${batterySaver ? 'app-shell--battery-saver' : ''}`}
+      className={`app-shell app-shell--${activeTab} ${
+        batterySaver ? 'app-shell--battery-saver' : ''
+      }`}
     >
       <header className="app-header">
         <div className="app-brand">
-          <span className="brand-accent" aria-hidden="true" />
-          <span className="brand-mark brand-mark--full">
-            TIẾN LÊN // MASTER TRAINER
-          </span>
-          <span className="brand-mark brand-mark--short" aria-hidden="true">
-            TIẾN LÊN // AI
-          </span>
+          <span className="brand-diamond" aria-hidden="true" />
+          <span className="brand-title">Tiến Lên</span>
         </div>
 
         <nav
@@ -351,6 +374,7 @@ export const App: React.FC = () => {
         >
           {TAB_ORDER.map((tab) => {
             const selected = activeTab === tab;
+            const meta = TAB_META[tab];
             return (
               <button
                 key={tab}
@@ -361,67 +385,57 @@ export const App: React.FC = () => {
                 type="button"
                 role="tab"
                 className="nav-tab"
+                aria-label={`${meta.label} (${meta.a11yEn})`}
                 aria-selected={selected}
                 aria-controls={`panel-${tab}`}
                 tabIndex={selected ? 0 : -1}
                 onClick={() => setActiveTab(tab)}
                 onKeyDown={(e) => handleTabKeyDown(e, tab)}
               >
-                <span className="nav-tab__full">{TAB_LABELS[tab].full}</span>
-                <span className="nav-tab__short" aria-hidden="true">
-                  {TAB_LABELS[tab].short}
+                <span className="nav-tab__icon">
+                  <TabIcon tab={tab} />
                 </span>
+                <span className="nav-tab__label">{meta.label}</span>
               </button>
             );
           })}
         </nav>
 
-        <div className="header-telemetry">
-          {pwaStatus?.wasmCached ? (
-            <span className="pill mono pill--emerald">
-              {pwaStatus.isOnline ? 'Offline Ready' : 'Offline Active'}
-            </span>
-          ) : pwaStatus && !pwaStatus.isOnline ? (
-            <span className="pill mono pill--crimson">Offline</span>
-          ) : null}
-
-          {pwaStatus?.updateAvailable ? (
-            <button
-              type="button"
-              className="btn btn--primary btn--sm"
-              onClick={() => applyUpdateRef.current()}
-            >
-              Cập nhật PWA
-            </button>
-          ) : null}
-
-          <span
-            className={`pill mono ${
-              wasmReady ? 'pill--emerald' : 'pill--gold'
-            }`}
-          >
-            {wasmReady
-              ? `WASM Master · ${AI_BUDGET_MS[aiBudget]}ms`
-              : 'WASM M5b Pending'}
-          </span>
-        </div>
-      </header>
-
-      {showIosInstallHint ? (
-        <div className="ios-install-banner" role="note">
-          <span>
-            Trên iPhone Safari: bấm <strong>Chia sẻ (Share)</strong> →{' '}
-            <strong>Thêm vào MH chính</strong> để chạy như app độc lập & chơi offline.
-          </span>
+        <div className="header-actions">
           <button
             type="button"
-            className="btn btn--ghost btn--sm"
-            onClick={() => setInstallBannerDismissed(true)}
+            className="btn-header"
+            onClick={() => handleStartRound()}
+            disabled={!wasmReady}
+            aria-label="Ván mới (Master AI)"
           >
-            Đã hiểu
+            Ván mới
+          </button>
+
+          <button
+            type="button"
+            className="btn-header btn-header--settings"
+            onClick={() => setSettingsOpen(true)}
+            aria-label="Cấu hình"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+            <span className="btn-header__label">Cấu hình</span>
           </button>
         </div>
-      ) : null}
+      </header>
 
       <main className="app-main">
         <div
@@ -435,23 +449,19 @@ export const App: React.FC = () => {
             isActiveTab={activeTab === 'arena'}
             snapshot={engine.snapshot}
             memoryLevel={memoryLevel}
-            assistanceMode={assistanceMode}
+            assistanceMode={effectiveAssistanceMode}
             hudContract={hudContract}
             probeActive={activeProbe !== null}
+            settingsOpen={settingsOpen}
             tableWasmStatus={engine.tableWasmStatus}
             aiWasmStatus={engine.aiWasmStatus}
             wasmError={engine.wasmError}
             lastError={engine.lastError}
             lastProbeAck={engine.lastProbeAck ?? previewAck}
             mobileHandLayout={mobileHandLayout}
-            onChangeMobileHandLayout={setMobileHandLayout}
-            onToggleCombatMode={handleToggleCombatMode}
+            trainingAidDimIllegal={trainingAidDimIllegal}
             onStartRound={() => handleStartRound()}
             onSubmitAction={engine.submitHumanAction}
-            onPreviewSampleProbe={() => {
-              setPreviewAck(null);
-              setPreviewProbe({ ...SAMPLE_PROBE_PREVIEW });
-            }}
           />
         </div>
 
@@ -476,6 +486,7 @@ export const App: React.FC = () => {
           hidden={activeTab !== 'drills'}
         >
           <DrillsAndRulesPanel
+            viewMode="drills"
             memoryLevel={memoryLevel}
             assistanceMode={assistanceMode}
             cadence={cadence}
@@ -492,6 +503,7 @@ export const App: React.FC = () => {
             storagePersisted={storagePersisted}
             benchmarkRunning={engine.benchmarkRunning}
             benchmarkReport={engine.benchmarkReport}
+            onOpenSettings={() => setSettingsOpen(true)}
             onChangeMemoryLevel={setMemoryLevel}
             onChangeAssistanceMode={setAssistanceMode}
             onChangeCadence={setCadence}
@@ -512,10 +524,54 @@ export const App: React.FC = () => {
         </div>
       </main>
 
+      <SettingsSheet
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        memoryLevel={memoryLevel}
+        assistanceMode={assistanceMode}
+        cadence={cadence}
+        timerPolicy={timerPolicy}
+        strictBlindProbeHand={strictBlindProbeHand}
+        trainingAidDimIllegal={trainingAidDimIllegal}
+        ruleConfig={ruleConfig}
+        aiBudget={aiBudget}
+        profile={profile}
+        wasmReady={wasmReady}
+        mobileHandLayout={mobileHandLayout}
+        batterySaver={batterySaver}
+        matchHistory={matchHistory}
+        pwaStatus={pwaStatus}
+        storagePersisted={storagePersisted}
+        benchmarkRunning={engine.benchmarkRunning}
+        benchmarkReport={engine.benchmarkReport}
+        onChangeMemoryLevel={setMemoryLevel}
+        onChangeAssistanceMode={setAssistanceMode}
+        onChangeCadence={setCadence}
+        onChangeTimerPolicy={setTimerPolicy}
+        onChangeStrictBlindHand={setStrictBlindProbeHand}
+        onChangeTrainingAidDimIllegal={setTrainingAidDimIllegal}
+        onChangeRuleConfig={setRuleConfig}
+        onChangeAiBudget={setAiBudget}
+        onChangeMobileHandLayout={setMobileHandLayout}
+        onChangeBatterySaver={setBatterySaver}
+        onPreviewSampleProbe={() => {
+          setPreviewAck(null);
+          setPreviewProbe({ ...SAMPLE_PROBE_PREVIEW });
+          setActiveTab('arena');
+        }}
+        onApplyPwaUpdate={() => applyUpdateRef.current()}
+        onExportBackup={handleExportBackup}
+        onImportBackup={handleImportBackup}
+        onResetProgress={handleResetProgress}
+        onRunBenchmark={async (b) => {
+          await engine.runDeviceBenchmark(b);
+        }}
+      />
+
       <MemoryProbeModal
         probe={activeProbe}
         memoryLevel={memoryLevel}
-        assistanceMode={assistanceMode}
+        assistanceMode={effectiveAssistanceMode}
         timerPolicy={timerPolicy}
         strictBlindProbeHand={hudContract.strictBlindProbeHand}
         immediateFeedback={engine.lastProbeAck?.immediateFeedback ?? null}

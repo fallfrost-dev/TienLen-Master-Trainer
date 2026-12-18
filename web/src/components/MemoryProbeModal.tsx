@@ -48,19 +48,19 @@ function buildQuestionPrompt(payload: ProbePayload): string {
     case 'MissingSuit': {
       const rankStr = RANK_LABELS[payload.rank] ?? '?';
       return payload.polarity === 'Unseen'
-        ? `Những chất nào của lá ${rankStr} VẪN CHƯA RA (không nằm trên bài bạn và chưa đánh)?`
-        : `Những chất nào của lá ${rankStr} ĐÃ ĐƯỢC ĐÁNH ra bàn?`;
+        ? `Những chất nào của lá ${rankStr} vẫn chưa xuất hiện (ngoài tay bài của bạn)?`
+        : `Những chất nào của lá ${rankStr} đã được đánh ra bàn?`;
     }
     case 'UnseenRankCount': {
       const rankStr = RANK_LABELS[payload.rank] ?? '?';
-      return `Còn bao nhiêu lá ${rankStr} CHƯA XUẤT HIỆN bên ngoài tay bài của bạn?`;
+      return `Còn bao nhiêu lá ${rankStr} chưa xuất hiện ngoài tay bài của bạn?`;
     }
     case 'OpponentCardCount':
       return `Đối thủ ${TABLE_SEATS[payload.seat].name} hiện đang cầm bao nhiêu lá bài?`;
     case 'BombHistory':
       return payload.askCutterSeat
-        ? 'Loại hàng (Tứ quý / Đôi thông) nào đã xuất hiện và ai là người chặt?'
-        : 'Những loại hàng nào (3 Đôi thông, Tứ quý, 4+ Đôi thông) đã xuất hiện từ đầu ván?';
+        ? 'Loại hàng nào đã xuất hiện và ai là người chặt?'
+        : 'Những loại hàng nào (3 Đôi thông, Tứ quý, 4+ Đôi thông) đã xuất hiện?';
     case 'OwnerAttribution':
       return `Ai là người đã đánh lá ${formatCardLabel(payload.cardId)}?`;
     case 'DeadCardQuad':
@@ -76,17 +76,17 @@ function buildQuestionPrompt(payload: ProbePayload): string {
       return `Đối thủ có thể còn ${payload.numPairs} Đôi thông (${start}..${end}) không?`;
     }
     case 'HighestUnseenBoss':
-      return 'Lá bài lẻ CAO NHẤT ngoài tay bạn hiện vẫn chưa đánh ra là lá nào?';
+      return 'Lá bài lẻ cao nhất ngoài tay bạn hiện vẫn chưa đánh ra là lá nào?';
     case 'PassOnCombo':
       return `Trong vòng #${payload.trickIndex + 1}, những đối thủ nào đã Bỏ lượt trước ${formatComboLabel(payload.facingCombo)}?`;
     case 'CurrentTrickPassLock':
-      return `Trong vòng #${payload.trickIndex + 1} hiện tại, những đối thủ nào đang bị khóa lượt (đã Pass)?`;
+      return `Trong vòng #${payload.trickIndex + 1} hiện tại, những ai đang bị khóa lượt?`;
     case 'CardPresenceSet':
-      return 'Chọn TẤT CẢ các lá trong bộ 4 lá dưới đây ĐÃ ĐƯỢC ĐÁNH ra bàn:';
+      return 'Chọn tất cả các lá trong bộ 4 lá dưới đây đã được đánh ra bàn:';
     case 'RelativeOrderPair':
-      return `Lá nào được đánh SỚM HƠN trong ván này: ${formatCardLabel(payload.cardA)} hay ${formatCardLabel(payload.cardB)}?`;
+      return `Lá nào được đánh sớm hơn trong ván này: ${formatCardLabel(payload.cardA)} hay ${formatCardLabel(payload.cardB)}?`;
     case 'TrickSequence':
-      return `Tái dựng đúng thứ tự đánh/bỏ lượt trong vòng #${payload.trickIndex + 1} từ người mở vòng đến cuối:`;
+      return `Xếp lại đúng thứ tự đánh và bỏ lượt trong vòng #${payload.trickIndex + 1}:`;
   }
 }
 
@@ -112,7 +112,6 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
   const openedAtRef = useRef<number>(performance.now());
   const submittedRef = useRef<boolean>(false);
 
-  // Answer state buffers across all 10 ProbeAnswer variants
   const [suitMask, setSuitMask] = useState<number>(0);
   const [countVal, setCountVal] = useState<number | null>(null);
   const [bombKindsMask, setBombKindsMask] = useState<number>(0);
@@ -130,7 +129,6 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
   const [remainingMs, setRemainingMs] = useState<number>(probe?.timeoutMs ?? 0);
   const [submitted, setSubmitted] = useState<boolean>(false);
 
-  // Reset local state whenever a new probe arrives
   useEffect(() => {
     if (!probe) return;
     openedAtRef.current = performance.now();
@@ -152,7 +150,6 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
     setRemainingMs(probe.timeoutMs);
   }, [probe]);
 
-  // Native <dialog>.showModal() lifecycle
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -247,7 +244,6 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
     [probe, currentAnswer, onSubmit],
   );
 
-  // StrictTimed countdown loop (120ms tick reduces mobile Safari battery draw)
   useEffect(() => {
     if (!probe || timerPolicy.type !== 'StrictTimed' || submitted) return;
     const deadline = openedAtRef.current + probe.timeoutMs;
@@ -265,7 +261,6 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
     return () => window.clearInterval(interval);
   }, [probe, timerPolicy, submitted, commitSubmission]);
 
-  // Keyboard shortcuts inside probe modal: 1-4 for suit chips, Enter to submit
   useEffect(() => {
     if (!probe || submitted) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -300,7 +295,7 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
     switch (p.type) {
       case 'MissingSuit':
         return (
-          <div className="probe-grid" role="group" aria-label="Chọn chất">
+          <div className="probe-grid probe-grid--cols-2" role="group" aria-label="Chọn chất">
             {([0, 1, 2, 3] as Suit[]).map((suit, idx) => {
               const bit = 1 << suit;
               const pressed = (suitMask & bit) !== 0;
@@ -308,13 +303,12 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
                 <button
                   key={suit}
                   type="button"
-                  className="probe-chip"
-                  style={{ whiteSpace: 'nowrap' }}
+                  className="probe-choice"
                   aria-pressed={pressed}
                   disabled={submitted}
                   onClick={() => setSuitMask((m) => m ^ bit)}
                 >
-                  <span style={{ color: suit >= 2 ? 'var(--accent-crimson)' : undefined }}>
+                  <span style={{ color: suit >= 2 ? 'var(--accent-crimson-ink)' : undefined }}>
                     <SuitIcon suit={suit} size={15} />
                   </span>
                   <span>{SUIT_NAMES_VI[suit]}</span>
@@ -329,12 +323,18 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
       case 'OpponentCardCount': {
         const maxN = p.type === 'UnseenRankCount' ? 4 : 13;
         return (
-          <div className="probe-grid" role="group" aria-label="Chọn số lượng">
+          <div
+            className={`probe-grid ${
+              maxN === 4 ? 'probe-grid--cols-5' : 'probe-grid--cols-7'
+            }`}
+            role="group"
+            aria-label="Chọn số lượng"
+          >
             {Array.from({ length: maxN + 1 }).map((_, n) => (
               <button
                 key={n}
                 type="button"
-                className="probe-chip mono"
+                className="probe-choice mono"
                 aria-pressed={countVal === n}
                 disabled={submitted}
                 onClick={() => setCountVal(n)}
@@ -354,10 +354,10 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
         ];
         return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div className="probe-grid" role="group" aria-label="Loại hàng đã ra">
+            <div className="probe-grid probe-grid--cols-2" role="group" aria-label="Loại hàng đã ra">
               <button
                 type="button"
-                className="probe-chip"
+                className="probe-choice"
                 aria-pressed={bombKindsMask === 0}
                 disabled={submitted}
                 onClick={() => setBombKindsMask(0)}
@@ -370,7 +370,7 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
                   <button
                     key={bt.bit}
                     type="button"
-                    className="probe-chip"
+                    className="probe-choice"
                     aria-pressed={active}
                     disabled={submitted}
                     onClick={() => setBombKindsMask((m) => m ^ bt.bit)}
@@ -381,12 +381,12 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
               })}
             </div>
             {p.askCutterSeat ? (
-              <div className="probe-grid" role="group" aria-label="Người chặt">
+              <div className="probe-grid probe-grid--cols-2" role="group" aria-label="Người chặt">
                 {([1, 2, 3, 0] as PlayerId[]).map((seat) => (
                   <button
                     key={seat}
                     type="button"
-                    className="probe-chip"
+                    className="probe-choice"
                     aria-pressed={cutterSeat === seat}
                     disabled={submitted}
                     onClick={() => setCutterSeat(seat)}
@@ -402,12 +402,12 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
 
       case 'OwnerAttribution':
         return (
-          <div className="probe-grid" role="group" aria-label="Chọn đối thủ">
+          <div className="probe-grid probe-grid--cols-3" role="group" aria-label="Chọn đối thủ">
             {([1, 2, 3] as PlayerId[]).map((seat) => (
               <button
                 key={seat}
                 type="button"
-                className="probe-chip"
+                className="probe-choice"
                 aria-pressed={selectedSeat === seat}
                 disabled={submitted}
                 onClick={() => setSelectedSeat(seat)}
@@ -422,10 +422,10 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
       case 'DeadCardStraight':
       case 'DeadCardConsecutivePairs':
         return (
-          <div className="probe-grid" role="group" aria-label="Đánh giá lá chết">
+          <div className="probe-grid probe-grid--cols-2" role="group" aria-label="Đánh giá lá chết">
             <button
               type="button"
-              className="probe-chip"
+              className="probe-choice"
               aria-pressed={boolVal === true}
               disabled={submitted}
               onClick={() => setBoolVal(true)}
@@ -434,7 +434,7 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
             </button>
             <button
               type="button"
-              className="probe-chip"
+              className="probe-choice"
               aria-pressed={boolVal === false}
               disabled={submitted}
               onClick={() => setBoolVal(false)}
@@ -446,15 +446,15 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
 
       case 'HighestUnseenBoss':
         return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div className="probe-grid" role="group" aria-label="Chọn giá trị lá Boss">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="probe-grid probe-grid--ranks" role="group" aria-label="Chọn giá trị lá Boss">
               {RANK_LABELS.map((label, rIdx) => {
                 const r = rIdx as Rank;
                 return (
                   <button
                     key={r}
                     type="button"
-                    className="probe-chip mono"
+                    className="probe-choice mono"
                     aria-pressed={bossPicked && bossRank === r}
                     disabled={submitted}
                     onClick={() => {
@@ -467,12 +467,12 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
                 );
               })}
             </div>
-            <div className="probe-grid" role="group" aria-label="Chọn chất lá Boss">
+            <div className="probe-grid probe-grid--cols-2" role="group" aria-label="Chọn chất lá Boss">
               {([0, 1, 2, 3] as Suit[]).map((s) => (
                 <button
                   key={s}
                   type="button"
-                  className="probe-chip"
+                  className="probe-choice"
                   aria-pressed={bossPicked && bossSuit === s}
                   disabled={submitted}
                   onClick={() => {
@@ -480,7 +480,7 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
                     setBossPicked(true);
                   }}
                 >
-                  <span style={{ color: s >= 2 ? 'var(--accent-crimson)' : undefined }}>
+                  <span style={{ color: s >= 2 ? 'var(--accent-crimson-ink)' : undefined }}>
                     <SuitIcon suit={s} size={14} />
                   </span>
                   <span>{SUIT_NAMES_VI[s]}</span>
@@ -493,14 +493,14 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
       case 'PassOnCombo':
       case 'CurrentTrickPassLock':
         return (
-          <div className="probe-grid" role="group" aria-label="Chọn các đối thủ đã Pass">
+          <div className="probe-grid probe-grid--cols-3" role="group" aria-label="Chọn các đối thủ đã Pass">
             {([1, 2, 3] as PlayerId[]).map((seat) => {
               const bit = 1 << seat;
               return (
                 <button
                   key={seat}
                   type="button"
-                  className="probe-chip"
+                  className="probe-choice"
                   aria-pressed={(seatMask & bit) !== 0}
                   disabled={submitted}
                   onClick={() => setSeatMask((m) => m ^ bit)}
@@ -514,7 +514,7 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
 
       case 'CardPresenceSet':
         return (
-          <div className="probe-grid" role="group" aria-label="Chọn các lá đã đánh">
+          <div className="probe-grid probe-grid--cols-2" role="group" aria-label="Chọn các lá đã đánh">
             {p.cards.map((cid: CardId, idx: number) => {
               const bit = 1 << idx;
               const active = (subsetMask & bit) !== 0;
@@ -522,14 +522,13 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
                 <button
                   key={cid}
                   type="button"
-                  className="probe-chip"
+                  className="probe-choice probe-choice--card"
                   aria-pressed={active}
                   disabled={submitted}
                   onClick={() => setSubsetMask((m) => m ^ bit)}
-                  style={{ flexDirection: 'column', padding: 10 }}
                 >
                   <PlayingCard cardId={cid} compact />
-                  <span className="mono">{active ? 'Đã ra' : 'Chưa chọn'}</span>
+                  <span>{active ? 'Đã ra' : 'Chưa chọn'}</span>
                 </button>
               );
             })}
@@ -538,19 +537,18 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
 
       case 'RelativeOrderPair':
         return (
-          <div className="probe-grid" role="group" aria-label="Chọn lá ra trước">
+          <div className="probe-grid probe-grid--cols-2" role="group" aria-label="Chọn lá ra trước">
             {[p.cardA, p.cardB].map((cid, idx) => (
               <button
                 key={cid}
                 type="button"
-                className="probe-chip"
+                className="probe-choice probe-choice--card"
                 aria-pressed={earlierChoice === idx}
                 disabled={submitted}
                 onClick={() => setEarlierChoice(idx as 0 | 1)}
-                style={{ flexDirection: 'column', padding: 10 }}
               >
                 <PlayingCard cardId={cid} compact />
-                <span className="mono">Ra trước ({formatCardLabel(cid)})</span>
+                <span>Ra trước ({formatCardLabel(cid)})</span>
               </button>
             ))}
           </div>
@@ -560,15 +558,15 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
         return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div className="probe-sequence-slots" aria-label="Thứ tự bạn đang xếp">
-              <span className="kpi-card__label">
+              <span className="editorial-heading">
                 Thứ tự đã xếp ({orderedIndices.length}/{p.candidateChips.length})
               </span>
               {orderedIndices.length === 0 ? (
-                <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>
-                  Nhấn vào từng nước đi bên dưới theo đúng thứ tự thời gian.
+                <span className="setting-hint">
+                  Chạm từng nước đi bên dưới theo đúng thứ tự thời gian.
                 </span>
               ) : (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                <div className="probe-sequence-list">
                   {orderedIndices.map((chipIdx, orderPos) => {
                     const chip = p.candidateChips[chipIdx];
                     if (!chip) return null;
@@ -576,7 +574,7 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
                       <button
                         key={`${chipIdx}-${orderPos}`}
                         type="button"
-                        className="probe-chip mono"
+                        className="probe-choice mono"
                         disabled={submitted}
                         onClick={() =>
                           setOrderedIndices((prev) =>
@@ -592,14 +590,14 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
               )}
             </div>
 
-            <div className="probe-grid" role="group" aria-label="Các nước đi trong vòng">
+            <div className="probe-grid probe-grid--cols-2" role="group" aria-label="Các nước đi trong vòng">
               {p.candidateChips.map((chip, chipIdx) => {
                 const used = orderedIndices.includes(chipIdx);
                 return (
                   <button
                     key={chipIdx}
                     type="button"
-                    className="probe-chip"
+                    className="probe-choice"
                     aria-pressed={used}
                     disabled={submitted || used}
                     onClick={() => setOrderedIndices((prev) => [...prev, chipIdx])}
@@ -631,28 +629,25 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
       >
         <div className="probe-dialog__body">
           <div className="probe-dialog__header">
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <span className="pill pill--gold">L{memoryLevel} Probe</span>
-              <span className="pill mono">{probe.kind}</span>
-              {strictBlindProbeHand ? (
-                <span className="pill pill--crimson">Strict Blind</span>
-              ) : null}
-            </div>
+            <span className="probe-eyebrow">
+              Cấp {memoryLevel} · Kiểm tra trí nhớ
+              {strictBlindProbeHand ? ' · Mù tay bài' : ''}
+            </span>
 
-            <span className="mono" aria-live="off">
+            <span className="probe-timer mono" aria-live="off">
               {timerPolicy.type === 'StrictTimed'
                 ? `${(remainingMs / 1000).toFixed(1)}s`
-                : 'Untimed'}
+                : 'Tự do'}
             </span>
           </div>
 
           {timerPolicy.type === 'StrictTimed' ? (
-            <progress
-              className={`probe-progress ${isUrgent ? 'probe-progress--urgent' : ''}`}
-              max={100}
-              value={progressRatio}
-              aria-label="Thời gian trả lời còn lại"
-            />
+            <div className="probe-timer-track" aria-hidden="true">
+              <div
+                className={`probe-timer-fill ${isUrgent ? 'probe-timer-fill--urgent' : ''}`}
+                style={{ width: `${progressRatio}%` }}
+              />
+            </div>
           ) : null}
 
           <h2 id="probe-modal-title" className="probe-prompt">
@@ -663,38 +658,31 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
 
           {assistanceMode === 'DrillFocused' && immediateFeedback ? (
             <div
-              className={`toast-status ${
-                immediateFeedback.isCorrect ? 'pill--emerald' : 'pill--crimson'
+              className={`probe-feedback ${
+                immediateFeedback.isCorrect
+                  ? 'probe-feedback--ok'
+                  : 'probe-feedback--err'
               }`}
               role="status"
             >
               {immediateFeedback.isCorrect
-                ? 'Chính xác (Immediate Drill Feedback)'
-                : `Chưa khớp — Lỗi chính: ${immediateFeedback.primaryError ?? 'Mismatch'}`}
+                ? 'Chính xác'
+                : `Chưa khớp (${immediateFeedback.primaryError ?? 'Mismatch'})`}
             </div>
           ) : null}
 
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 12,
-              paddingTop: 8,
-              borderTop: '1px solid var(--border-hairline)',
-            }}
-          >
-            <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+          <footer className="probe-dialog__footer">
+            <span className="setting-hint">
               {assistanceMode === 'DrillFocused'
-                ? '1 lượt xác nhận · Drill Mode'
-                : '1 lượt xác nhận · Không gợi ý giữa trận'}
+                ? 'Drill Mode · 1 lượt xác nhận'
+                : '1 lượt xác nhận'}
             </span>
 
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div className="probe-dialog__actions">
               {onDismissPreview ? (
                 <button
                   type="button"
-                  className="btn btn--ghost btn--sm"
+                  className="btn-link"
                   onClick={onDismissPreview}
                 >
                   Đóng Preview
@@ -706,10 +694,10 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
                 disabled={submitted || currentAnswer === null}
                 onClick={() => commitSubmission(false)}
               >
-                Xác nhận (1 lần)
+                Xác nhận
               </button>
             </div>
-          </div>
+          </footer>
         </div>
       </dialog>
     </>

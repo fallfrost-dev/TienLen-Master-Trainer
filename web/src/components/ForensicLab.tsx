@@ -41,9 +41,10 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
   matchHistory = [],
 }) => {
   const [showSample, setShowSample] = useState(false);
-  const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(null);
+  const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(
+    null,
+  );
 
-  // Reset history override when a newer live report finishes
   useEffect(() => {
     if (report) {
       setSelectedHistoryId(null);
@@ -115,12 +116,17 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
   const renderHistoryBar = () => {
     if (matchHistory.length === 0) return null;
     return (
-      <section className="panel" aria-label="Lịch sử ván đấu đã lưu offline">
-        <div className="panel-header">
-          <h2 className="panel-title">Offline Match History ({matchHistory.length})</h2>
-          <span className="pill mono">IndexedDB + Local</span>
+      <section
+        className="editorial-section"
+        aria-label="Lịch sử ván đấu đã lưu offline"
+      >
+        <div className="editorial-header-row">
+          <h2 className="editorial-heading">
+            Offline Match History ({matchHistory.length})
+          </h2>
+          <span className="editorial-meta">Lưu cục bộ</span>
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div className="history-strip">
           {matchHistory.slice(0, 12).map((item, idx) => {
             const selected =
               selectedHistoryRecord?.id === item.id ||
@@ -129,7 +135,7 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
               <button
                 key={item.id}
                 type="button"
-                className={`btn btn--sm ${selected ? 'btn--primary' : ''}`}
+                className="history-tab"
                 aria-pressed={selected}
                 onClick={() => {
                   setSelectedHistoryId(item.id);
@@ -137,7 +143,11 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
                 }}
               >
                 #{matchHistory.length - idx} · Hạng {item.report.grade} (L
-                {item.report.level} · {item.roundScores[0] >= 0 ? `+${item.roundScores[0]}` : item.roundScores[0]})
+                {item.report.level} ·{' '}
+                {item.roundScores[0] >= 0
+                  ? `+${item.roundScores[0]}`
+                  : item.roundScores[0]}
+                )
               </button>
             );
           })}
@@ -150,28 +160,26 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
     return (
       <div className="workspace-container">
         {renderHistoryBar()}
-        <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="panel-header">
-            <h2 className="panel-title">Post-Match Forensic Lab</h2>
-            <span className="pill">Chưa có dữ liệu ván vừa kết thúc</span>
-          </div>
-          <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
-            Hoàn thành một ván đấu trong Arena để giải mã ma trận 52 lá, biểu đồ suy giảm trí nhớ
-            theo pha (Early/Mid/Late), và 6 nhóm sai số trí nhớ.
+        <section className="empty-dossier">
+          <span className="editorial-heading">Giải Phẫu Trí Nhớ</span>
+          <h1 className="dossier-title">Chưa có báo cáo ván đấu</h1>
+          <p className="dossier-lead">
+            Hoàn tất một ván trong Đấu Trường để xem ma trận 52 lá theo diễn biến,
+            đường suy giảm trí nhớ (Early / Mid / Late) và 6 nhóm sai số.
           </p>
           <div>
             <button
               type="button"
-              className="btn btn--primary btn--sm"
+              className="btn btn--primary"
               onClick={() => {
                 setShowSample(true);
                 setTimelineStep(SAMPLE_FORENSIC_REPORT.eventHistory?.length ?? 0);
               }}
             >
-              Xem báo cáo mẫu (Sample Audit)
+              Xem báo cáo mẫu
             </button>
           </div>
-        </div>
+        </section>
       </div>
     );
   }
@@ -184,9 +192,9 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
 
   const decayPoints = [0, 1, 2].map((idx) => {
     const ps = activeReport.phaseScores[idx];
-    const x = 40 + idx * 110;
+    const x = 44 + idx * 106;
     const score = ps ? ps.weightedScore : 0;
-    const y = 92 - (score / 100) * 76;
+    const y = 88 - (score / 100) * 68;
     return { idx, x, y, ps };
   });
   const validPolyline = decayPoints
@@ -199,14 +207,11 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
       {renderHistoryBar()}
 
       {!report && !selectedHistoryRecord && showSample ? (
-        <div className="wasm-banner" role="status">
-          <span>
-            <strong>SAMPLE AUDIT DATA:</strong> Đang hiển thị báo cáo minh họa cấu trúc Forensic
-            Lab (chưa phải dữ liệu trận thực tế).
-          </span>
+        <div className="sample-notice" role="status">
+          <span>Báo cáo minh họa cấu trúc Giải Phẫu (dữ liệu mẫu)</span>
           <button
             type="button"
-            className="btn btn--ghost btn--sm"
+            className="btn-link"
             onClick={() => setShowSample(false)}
           >
             Đóng mẫu
@@ -214,46 +219,46 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
         </div>
       ) : null}
 
-      {/* Top KPI Strip */}
-      <div className="kpi-grid">
-        <div className="kpi-card">
-          <div className="kpi-card__label">Hạng Trí Nhớ</div>
-          <div
-            className="kpi-card__value"
+      {/* Top Editorial Metrics Band (Divided by hairlines, zero card boxes) */}
+      <section className="metric-band" aria-label="Tổng quan điểm trí nhớ">
+        <div className="metric-item metric-item--hero">
+          <span className="metric-label">Hạng Trí Nhớ</span>
+          <span
+            className="metric-value"
             style={{
               color:
                 activeReport.grade === 'S' || activeReport.grade === 'A'
-                  ? 'var(--accent-emerald)'
+                  ? 'var(--accent-jade)'
                   : activeReport.grade === 'D'
                     ? 'var(--accent-crimson)'
-                    : 'var(--accent-gold)',
+                    : 'var(--accent-brass)',
             }}
           >
             {activeReport.grade}
-          </div>
+          </span>
         </div>
-        <div className="kpi-card">
-          <div className="kpi-card__label">Điểm Trọng Số Tốc Độ</div>
-          <div className="kpi-card__value">
+        <div className="metric-item">
+          <span className="metric-label">Điểm Trọng Số</span>
+          <span className="metric-value mono">
             {activeReport.latencyWeightedScore.toFixed(1)}
-          </div>
+          </span>
         </div>
-        <div className="kpi-card">
-          <div className="kpi-card__label">Độ Chính Xác Gốc</div>
-          <div className="kpi-card__value">
+        <div className="metric-item">
+          <span className="metric-label">Chính Xác Gốc</span>
+          <span className="metric-value mono">
             {activeReport.rawAccuracyPct.toFixed(1)}%
-          </div>
+          </span>
         </div>
-        <div className="kpi-card">
-          <div className="kpi-card__label">Trung Vị Phản Hồi</div>
-          <div className="kpi-card__value">
-            {activeReport.medianLatencyMs} ms
-          </div>
+        <div className="metric-item">
+          <span className="metric-label">Trung Vị Phản Hồi</span>
+          <span className="metric-value mono">
+            {activeReport.medianLatencyMs}ms
+          </span>
         </div>
-        <div className="kpi-card">
-          <div className="kpi-card__label">Độ Dốc Suy Giảm (Late-Early)</div>
-          <div
-            className="kpi-card__value"
+        <div className="metric-item">
+          <span className="metric-label">Suy Giảm (Late–Early)</span>
+          <span
+            className="metric-value mono"
             style={{
               color:
                 (activeReport.retentionDecayIndex ?? 0) < -15
@@ -264,18 +269,22 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
             {activeReport.retentionDecayIndex !== null
               ? `${activeReport.retentionDecayIndex >= 0 ? '+' : ''}${activeReport.retentionDecayIndex.toFixed(1)}`
               : '—'}
-          </div>
+          </span>
         </div>
-      </div>
+      </section>
 
-      {/* Error Taxonomy + Retention Decay Charts */}
-      <div className="two-col-grid">
-        <section className="panel" aria-label="Phân loại 6 lỗi trí nhớ">
-          <div className="panel-header">
-            <h2 className="panel-title">6-Class Memory Error Taxonomy</h2>
-            <span className="pill mono">L{activeReport.level}</span>
+      {/* Two-Column Editorial Split: 6-Class Taxonomy + Retention Decay */}
+      <div className="editorial-split">
+        <section
+          className="editorial-section"
+          aria-label="Phân loại 6 lỗi trí nhớ"
+        >
+          <div className="editorial-header-row">
+            <h2 className="editorial-heading">6-Class Memory Error Taxonomy</h2>
+            <span className="editorial-meta mono">Cấp {activeReport.level}</span>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+
+          <div className="stat-bars">
             {MEMORY_ERROR_ORDER.map((kind, idx) => {
               const count = activeReport.errorCounts[idx] ?? 0;
               const pct = (count / maxErrorCount) * 100;
@@ -295,61 +304,70 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
               );
             })}
           </div>
-          <div
-            style={{
-              marginTop: 14,
-              paddingTop: 10,
-              borderTop: '1px solid var(--border-hairline)',
-              display: 'flex',
-              gap: 8,
-              flexWrap: 'wrap',
-            }}
-          >
-            <span className="pill mono">
-              ♦↔♥ Red Swap: {activeReport.suitConfusionBreakdown[0]}
-            </span>
-            <span className="pill mono">
-              ♠↔♣ Black Swap: {activeReport.suitConfusionBreakdown[1]}
-            </span>
-            <span className="pill mono">
-              Cross-Color: {activeReport.suitConfusionBreakdown[2]}
-            </span>
-          </div>
+
+          <p className="inline-meta-summary mono">
+            ♦↔♥ Nhầm đỏ: {activeReport.suitConfusionBreakdown[0]} · ♠↔♣ Nhầm đen:{' '}
+            {activeReport.suitConfusionBreakdown[1]} · Chéo màu:{' '}
+            {activeReport.suitConfusionBreakdown[2]}
+          </p>
         </section>
 
-        <section className="panel" aria-label="Biểu đồ suy giảm trí nhớ theo pha và độ trễ">
-          <div className="panel-header">
-            <h2 className="panel-title">Retention Decay & Exposure Lag</h2>
-            <span className="pill mono">{activeReport.assistanceMode}</span>
+        <section
+          className="editorial-section"
+          aria-label="Biểu đồ suy giảm trí nhớ theo pha và độ trễ"
+        >
+          <div className="editorial-header-row">
+            <h2 className="editorial-heading">Retention Decay & Exposure Lag</h2>
+            <span className="editorial-meta">{activeReport.assistanceMode}</span>
           </div>
 
           <svg
-            viewBox="0 0 300 112"
-            style={{ width: '100%', height: 112, display: 'block', marginBottom: 12 }}
+            viewBox="0 0 300 108"
+            className="decay-chart"
             role="img"
             aria-label="Biểu đồ điểm nhớ theo Early Mid Late"
           >
-            <line x1="24" y1="16" x2="280" y2="16" stroke="#242C36" strokeDasharray="3 3" />
-            <line x1="24" y1="54" x2="280" y2="54" stroke="#242C36" strokeDasharray="3 3" />
-            <line x1="24" y1="92" x2="280" y2="92" stroke="#242C36" />
+            <line
+              x1="24"
+              y1="20"
+              x2="276"
+              y2="20"
+              stroke="rgba(236, 234, 227, 0.08)"
+              strokeDasharray="3 3"
+            />
+            <line
+              x1="24"
+              y1="54"
+              x2="276"
+              y2="54"
+              stroke="rgba(236, 234, 227, 0.08)"
+              strokeDasharray="3 3"
+            />
+            <line
+              x1="24"
+              y1="88"
+              x2="276"
+              y2="88"
+              stroke="rgba(236, 234, 227, 0.14)"
+            />
             {validPolyline ? (
               <polyline
                 fill="none"
-                stroke="#E5A93C"
-                strokeWidth="2.5"
+                stroke="#c9a96a"
+                strokeWidth="2"
                 points={validPolyline}
               />
             ) : null}
             {decayPoints.map((pt) => (
               <g key={pt.idx}>
                 {pt.ps ? (
-                  <circle cx={pt.x} cy={pt.y} r="4.5" fill="#E5A93C" />
+                  <circle cx={pt.x} cy={pt.y} r="4" fill="#c9a96a" />
                 ) : null}
                 <text
                   x={pt.x}
-                  y="107"
+                  y="103"
                   textAnchor="middle"
-                  fill="#98A4B3"
+                  fill="#9ba8a0"
                   fontSize="10"
                   fontFamily="monospace"
                 >
@@ -360,7 +378,7 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
                     x={pt.x}
                     y={Math.max(12, pt.y - 8)}
                     textAnchor="middle"
-                    fill="#EDF1F5"
+                    fill="#eceae3"
                     fontSize="10"
                     fontFamily="monospace"
                   >
@@ -371,7 +389,7 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
             ))}
           </svg>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div className="stat-bars">
             {lagLabels.map((lbl, idx) => {
               const acc = activeReport.lagAccuracy[idx];
               return (
@@ -379,12 +397,14 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
                   <span>Lag {lbl}</span>
                   <div className="bar-track">
                     <div
-                      className="bar-fill bar-fill--emerald"
+                      className="bar-fill bar-fill--jade"
                       style={{ width: `${acc ?? 0}%` }}
                     />
                   </div>
                   <span className="mono" style={{ textAlign: 'right' }}>
-                    {acc !== null && acc !== undefined ? `${acc.toFixed(0)}%` : '—'}
+                    {acc !== null && acc !== undefined
+                      ? `${acc.toFixed(0)}%`
+                      : '—'}
                   </span>
                 </div>
               );
@@ -393,17 +413,21 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
         </section>
       </div>
 
-      {/* Interactive 52-Card Forensic Matrix + Timeline Scrubber */}
-      <section className="panel" aria-label="Ma trận giải phẫu 52 lá bài">
-        <div className="panel-header">
-          <h2 className="panel-title">52-Card Forensic Matrix</h2>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <label htmlFor="forensic-timeline" className="mono" style={{ fontSize: 12 }}>
-              Event Step: {clampedStep}/{events.length}
+      {/* Interactive 52-Card Matrix (Calm Borderless Heatmap) */}
+      <section
+        className="editorial-section"
+        aria-label="Ma trận giải phẫu 52 lá bài"
+      >
+        <div className="editorial-header-row">
+          <h2 className="editorial-heading">Ma trận 52 lá theo diễn biến</h2>
+          <div className="timeline-control">
+            <label htmlFor="forensic-timeline" className="editorial-meta mono">
+              Nước {clampedStep}/{events.length}
             </label>
             <input
               id="forensic-timeline"
               type="range"
+              className="brass-range"
               min={0}
               max={events.length}
               value={clampedStep}
@@ -425,7 +449,10 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
               <div
                 className="matrix-suit-cell"
                 style={{
-                  color: suit >= 2 ? 'var(--accent-crimson)' : 'var(--text-primary)',
+                  color:
+                    suit >= 2
+                      ? 'var(--accent-crimson-ink)'
+                      : 'var(--text-primary)',
                 }}
               >
                 {SUIT_SYMBOLS[suit]}
@@ -438,13 +465,13 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
                 const flagged = errorCardSet.has(cid);
 
                 let stateClass = 'matrix-card-cell--unseen';
-                let subText = '—';
+                let subText = '·';
                 if (played) {
                   stateClass = 'matrix-card-cell--played';
-                  subText = `S${played.player}#${played.seq}`;
+                  subText = `G${played.player}#${played.seq}`;
                 } else if (inHuman) {
                   stateClass = 'matrix-card-cell--human';
-                  subText = 'YOU';
+                  subText = 'BẠN';
                 }
 
                 return (
@@ -464,13 +491,15 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
                     <span
                       style={{
                         color:
-                          suit >= 2 && !inHuman ? 'var(--accent-crimson)' : undefined,
-                        fontWeight: 700,
+                          suit >= 2 && !inHuman
+                            ? 'var(--accent-crimson-ink)'
+                            : undefined,
+                        fontWeight: 600,
                       }}
                     >
                       {formatCardLabel(cid)}
                     </span>
-                    <span>{subText}</span>
+                    <span className="matrix-card-sub">{subText}</span>
                   </div>
                 );
               })}
@@ -479,23 +508,26 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
         </div>
       </section>
 
-      {/* Tactical Blindness Notes & Probe Audits */}
-      <div className="two-col-grid">
-        <section className="panel" aria-label="Điểm mù chiến thuật">
-          <div className="panel-header">
-            <h2 className="panel-title">Tactical Blindness Notes</h2>
-            <span className="pill">{activeReport.tacticalBlindnessNotes.length}</span>
+      {/* Blindness Notes & Probe Breakdown (Open Hairline Lists) */}
+      <div className="editorial-split">
+        <section className="editorial-section" aria-label="Điểm mù chiến thuật">
+          <div className="editorial-header-row">
+            <h2 className="editorial-heading">Điểm mù chiến thuật</h2>
+            <span className="editorial-meta mono">
+              {activeReport.tacticalBlindnessNotes.length}
+            </span>
           </div>
           {activeReport.tacticalBlindnessNotes.length === 0 ? (
-            <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
-              Không phát hiện điểm mù chiến thuật nghiêm trọng.
+            <p className="setting-hint">
+              Không phát hiện điểm mù chiến thuật đáng kể.
             </p>
           ) : (
-            <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <ul className="editorial-list">
               {activeReport.tacticalBlindnessNotes.map((note, idx) => (
-                <li key={idx}>
-                  <span className="pill pill--crimson mono" style={{ marginRight: 8 }}>
-                    #{note.eventSeq} · {note.relatedError}
+                <li key={idx} className="editorial-list__row">
+                  <span className="dot dot--crimson" aria-hidden="true" />
+                  <span className="mono editorial-meta">
+                    #{note.eventSeq} {note.relatedError}
                   </span>
                   <span>{note.summary}</span>
                 </li>
@@ -504,39 +536,31 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
           )}
         </section>
 
-        <section className="panel" aria-label="Nhật ký từng Probe">
-          <div className="panel-header">
-            <h2 className="panel-title">Probe Audit Breakdown</h2>
-            <span className="pill mono">{activeReport.probeAudits.length} probes</span>
+        <section className="editorial-section" aria-label="Nhật ký từng Probe">
+          <div className="editorial-header-row">
+            <h2 className="editorial-heading">Chi tiết từng Probe</h2>
+            <span className="editorial-meta mono">
+              {activeReport.probeAudits.length} lượt
+            </span>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div className="editorial-list">
             {activeReport.probeAudits.map((audit) => (
-              <div
-                key={audit.probe.probeId}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: 8,
-                  padding: '6px 10px',
-                  borderRadius: 'var(--radius-sm)',
-                  backgroundColor: 'var(--bg-canvas)',
-                  border: '1px solid var(--border-hairline)',
-                  flexWrap: 'wrap',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div key={audit.probe.probeId} className="probe-audit-row">
+                <div className="probe-audit-row__main">
                   <span
-                    className={`pill mono ${
-                      audit.primaryError ? 'pill--crimson' : 'pill--emerald'
+                    className={`dot ${
+                      audit.primaryError ? 'dot--crimson' : 'dot--jade'
                     }`}
-                  >
+                    aria-hidden="true"
+                  />
+                  <span className="mono">
                     {audit.primaryError ?? 'VERIFIED'}
                   </span>
-                  <span className="mono">{audit.probe.kind}</span>
+                  <span className="editorial-meta">{audit.probe.kind}</span>
                 </div>
-                <span className="mono" style={{ color: 'var(--text-secondary)' }}>
-                  {audit.responseLatencyMs}ms · {(audit.weightedScore * 100).toFixed(0)}pt
+                <span className="editorial-meta mono">
+                  {audit.responseLatencyMs}ms ·{' '}
+                  {(audit.weightedScore * 100).toFixed(0)}đ
                 </span>
               </div>
             ))}

@@ -31,6 +31,7 @@ export interface TableArenaProps {
   assistanceMode: AssistanceMode;
   hudContract: CombatHudContract;
   probeActive: boolean;
+  settingsOpen?: boolean;
   tableWasmStatus: WasmRuntimeStatus;
   aiWasmStatus: WasmRuntimeStatus;
   wasmError: string | null;
@@ -40,11 +41,12 @@ export interface TableArenaProps {
     latencyMs: number;
   } | null;
   mobileHandLayout?: MobileHandLayout;
+  trainingAidDimIllegal?: boolean;
   onChangeMobileHandLayout?: (layout: MobileHandLayout) => void;
-  onToggleCombatMode: (combat: boolean) => void;
+  onToggleCombatMode?: (combat: boolean) => void;
   onStartRound: () => void;
   onSubmitAction: (action: Action) => void;
-  onPreviewSampleProbe: () => void;
+  onPreviewSampleProbe?: () => void;
 }
 
 type SortMode = 'rank' | 'suit';
@@ -58,7 +60,7 @@ function lastActionSummary(
     const ev = events[i];
     if (!ev) continue;
     if (ev.type === 'TrickWon') {
-      return hideDetailedHistory ? '—' : 'Đang chờ';
+      return hideDetailedHistory ? 'Chờ vòng' : 'Đang chờ';
     }
     if (ev.type === 'Passed' && ev.player === seat) {
       return 'Bỏ lượt';
@@ -70,43 +72,51 @@ function lastActionSummary(
   return 'Sẵn sàng';
 }
 
-function computeMobileFanOverlap(cardCount: number): string {
-  if (cardCount <= 6) return '4px';
-  if (cardCount <= 8) return '-8px';
-  if (cardCount <= 10) return '-14px';
-  return 'clamp(-24px, calc((100vw - 44px - 46px) / 12 - 46px), -8px)';
-}
-
 export const TableArena: React.FC<TableArenaProps> = ({
   isActiveTab,
   snapshot,
-  memoryLevel,
   assistanceMode,
   hudContract,
   probeActive,
+  settingsOpen = false,
   tableWasmStatus,
   aiWasmStatus,
   wasmError,
   lastError,
   lastProbeAck,
   mobileHandLayout = 'fan',
-  onChangeMobileHandLayout,
-  onToggleCombatMode,
+  trainingAidDimIllegal = false,
   onStartRound,
   onSubmitAction,
-  onPreviewSampleProbe,
 }) => {
   const [selectedIds, setSelectedIds] = useState<CardId[]>([]);
   const [sortMode, setSortMode] = useState<SortMode>('rank');
   const [previewHandActive, setPreviewHandActive] = useState(false);
-  const [trainingAidDimIllegal, setTrainingAidDimIllegal] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [visibleProbeAckId, setVisibleProbeAckId] = useState<number | null>(
+    null,
+  );
 
   const publicZoneRef = useRef<HTMLDivElement | null>(null);
   const humanZoneRef = useRef<HTMLDivElement | null>(null);
   const handContainerRef = useRef<HTMLDivElement | null>(null);
   const selectedIdsRef = useRef<CardId[]>([]);
   selectedIdsRef.current = selectedIds;
+
+  // Auto-fade transient probe acknowledgment after 2.2s so the table remains serene
+  useEffect(() => {
+    if (!lastProbeAck) {
+      setVisibleProbeAckId(null);
+      return;
+    }
+    setVisibleProbeAckId(lastProbeAck.probeId);
+    const timer = window.setTimeout(() => {
+      setVisibleProbeAckId((curr) =>
+        curr === lastProbeAck.probeId ? null : curr,
+      );
+    }, 2200);
+    return () => window.clearTimeout(timer);
+  }, [lastProbeAck]);
 
   // Touch / pointer swipe multi-select state
   const swipeGestureRef = useRef<{
@@ -155,13 +165,12 @@ export const TableArena: React.FC<TableArenaProps> = ({
       : sortCardsBySuitThenRank(raw);
   }, [snapshot, previewHandActive, sortMode]);
 
-  // Clear stale selected cards if hand changes
   useEffect(() => {
     const validSet = new Set(activeHandCards);
     setSelectedIds((prev) => prev.filter((id) => validSet.has(id)));
   }, [activeHandCards]);
 
-  // Apply native DOM inert to veiled zones behind ProbeCurtain
+  // Enforce native DOM inert on veiled zones while Memory Probe is open
   useEffect(() => {
     if (publicZoneRef.current) {
       publicZoneRef.current.inert = probeActive;
@@ -230,7 +239,6 @@ export const TableArena: React.FC<TableArenaProps> = ({
   );
 
   const handleToggleCard = useCallback((cardId: CardId) => {
-    // Suppress trailing synthetic click immediately following a swipe multi-select gesture
     if (performance.now() - lastDragFinishedAtRef.current < 150) {
       return;
     }
@@ -373,9 +381,9 @@ export const TableArena: React.FC<TableArenaProps> = ({
     setSortMode((prev) => (prev === 'rank' ? 'suit' : 'rank'));
   }, []);
 
-  // Global Arena keyboard shortcuts: Space=Đánh, P=Bỏ lượt, Esc=Bỏ chọn, S=Xếp bài
+  // Arena keyboard shortcuts (disabled when Settings or Probe is open)
   useEffect(() => {
-    if (!isActiveTab || probeActive) return;
+    if (!isActiveTab || probeActive || settingsOpen) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target;
@@ -410,6 +418,7 @@ export const TableArena: React.FC<TableArenaProps> = ({
   }, [
     isActiveTab,
     probeActive,
+    settingsOpen,
     handlePlaySelected,
     handlePass,
     handleClearSelection,
@@ -428,27 +437,25 @@ export const TableArena: React.FC<TableArenaProps> = ({
       snapshot.public.phase !== 'Terminal' &&
       snapshot.public.currentTurn === seat;
     const count = snapshot ? (snapshot.public.handCounts[seat] ?? 0) : 13;
-    const actionText = snapshot
-      ? lastActionSummary(seat, events, isCombatMode)
-      : 'Chờ WASM';
+    const statusText = snapshot
+      ? !hudContract.showPassOrBombBadges && isCombatMode
+        ? isTurn
+          ? 'Đang nghĩ…'
+          : lastActionSummary(seat, events, true)
+        : lastActionSummary(seat, events, isCombatMode)
+      : 'Sẵn sàng';
 
     return (
       <section
-        className={`seat-card ${areaClass} ${isTurn ? 'seat-card--active' : ''} ${
-          probeActive ? 'arena-table-stage--veiled' : ''
-        }`}
-        aria-label={`${meta.name} (${meta.roleLabel})`}
+        className={`opponent-seat ${areaClass} ${
+          isTurn ? 'opponent-seat--active' : ''
+        } ${probeActive ? 'arena-table-stage--veiled' : ''}`}
+        aria-label={meta.name}
         data-seat={seat}
       >
-        <div className="seat-header">
+        <div className="opponent-seat__head">
+          {isTurn ? <span className="seat-turn-dot" aria-hidden="true" /> : null}
           <span className="seat-name">{meta.name}</span>
-          <span className={`pill ${isTurn ? 'pill--gold' : ''}`}>
-            {meta.archetype === 'TempoAssassin'
-              ? 'Tempo'
-              : meta.archetype === 'ControlTrap'
-                ? 'Control'
-                : 'Predator'}
-          </span>
         </div>
 
         <OpponentCardStack
@@ -458,141 +465,42 @@ export const TableArena: React.FC<TableArenaProps> = ({
           seatName={meta.name}
         />
 
-        {!hudContract.showPassOrBombBadges && isCombatMode ? (
-          <span className="seat-last-action">
-            {isTurn ? 'Đang tính nước…' : actionText}
-          </span>
-        ) : (
-          <span className="seat-last-action">{actionText}</span>
-        )}
+        <span className="seat-status">{statusText}</span>
       </section>
     );
   };
 
+  const handSteps = Math.max(1, activeHandCards.length - 1);
+  const midIdx = (activeHandCards.length - 1) / 2;
+  const maxHalf = Math.max(1, midIdx);
   const handStyle = {
-    '--mobile-fan-overlap': computeMobileFanOverlap(activeHandCards.length),
+    '--hand-steps': handSteps,
+    '--hand-count': activeHandCards.length,
   } as React.CSSProperties;
 
   return (
     <div className="arena-root">
-      {/* Arena Toolbar */}
-      <div className="arena-toolbar">
-        <div className="arena-toolbar__group">
-          <button
-            type="button"
-            className="btn btn--primary btn--sm"
-            onClick={onStartRound}
-            disabled={!wasmReady}
-          >
-            Ván mới (Master AI)
-          </button>
-
-          <button
-            type="button"
-            className={`btn btn--sm ${isCombatMode ? 'btn--primary' : ''}`}
-            aria-pressed={isCombatMode}
-            onClick={() => onToggleCombatMode(!isCombatMode)}
-          >
-            {isCombatMode
-              ? 'Thực chiến không trợ giúp: BẬT'
-              : 'Thực chiến không trợ giúp: TẮT'}
-          </button>
-
-          {!isCombatMode ? (
-            <label className="pill" style={{ cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={trainingAidDimIllegal}
-                onChange={(e) => setTrainingAidDimIllegal(e.target.checked)}
-              />
-              Làm mờ lá không chặn được (Drill)
-            </label>
-          ) : null}
-        </div>
-
-        <div className="arena-toolbar__group">
-          <span className="pill pill--gold">Level {memoryLevel}</span>
-          <span className="pill">
-            {assistanceMode === 'CombatProBlind'
-              ? 'Pro Blind'
-              : assistanceMode === 'CombatStandard'
-                ? 'Combat Standard'
-                : 'Drill Focused'}
-          </span>
-          {onChangeMobileHandLayout ? (
-            <button
-              type="button"
-              className="btn btn--ghost btn--sm mobile-hand-toggle"
-              onClick={() =>
-                onChangeMobileHandLayout(
-                  mobileHandLayout === 'fan' ? 'rows' : 'fan',
-                )
-              }
-              aria-label="Chuyển bố cục tay bài trên điện thoại"
-            >
-              {mobileHandLayout === 'fan' ? 'Tay bài: 1 hàng' : 'Tay bài: 2 hàng'}
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className="btn btn--ghost btn--sm"
-            onClick={onPreviewSampleProbe}
-          >
-            Thử Probe Modal
-          </button>
-        </div>
-      </div>
-
-      {/* Honest WASM Standby Banner — Never Fake Master AI in JS */}
-      {!wasmReady ? (
-        <div className="wasm-banner" role="status">
-          <div>
-            <strong>WASM Engine Standby (M5b Pending):</strong>{' '}
-            <span>
-              {wasmError ??
-                'Đang chờ tệp wasm/tienlen_wasm.wasm. Không giả lập AI bằng TypeScript.'}
-            </span>
-          </div>
-          {!snapshot ? (
-            <button
-              type="button"
-              className="btn btn--sm"
-              onClick={() => setPreviewHandActive((v) => !v)}
-            >
-              {previewHandActive ? 'Ẩn bài thử UI' : 'Xem thử tay bài (UI Preview)'}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-
       {lastError ? (
-        <div className="toast-status pill--crimson" role="alert">
+        <div className="floating-status floating-status--error" role="alert">
           {lastError}
         </div>
       ) : null}
 
-      {lastProbeAck ? (
-        <div className="toast-status" role="status">
-          <span className="mono">
-            Đã ghi nhận ({lastProbeAck.latencyMs} ms)
-          </span>
-          {assistanceMode === 'CombatStandard' ||
-          assistanceMode === 'CombatProBlind'
-            ? ' — Kết quả chi tiết được niêm phong tới cuối ván.'
-            : null}
+      {lastProbeAck && visibleProbeAckId === lastProbeAck.probeId ? (
+        <div className="floating-status" role="status">
+          Đã ghi nhận trí nhớ
         </div>
       ) : null}
 
-      {/* Tactical 4-Seat Table (75%+ viewport, adapts to Portrait/Landscape) */}
+      {/* Seamless Radial Felt Tabletop — Zero Inner Boxes or Toolbars */}
       <div className="arena-table-stage" data-combat-mode={isCombatMode}>
         <div
           ref={publicZoneRef}
           aria-hidden={probeActive}
-          className={probeActive ? 'arena-table-stage--veiled' : ''}
           style={{ display: 'contents' }}
         >
-          {renderSeat(2, 'seat-card--top')}
-          {renderSeat(1, 'seat-card--left')}
+          {renderSeat(2, 'opponent-seat--top')}
+          {renderSeat(1, 'opponent-seat--left')}
 
           <div
             className={`center-trick ${probeActive ? 'arena-table-stage--veiled' : ''}`}
@@ -606,29 +514,52 @@ export const TableArena: React.FC<TableArenaProps> = ({
                     <PlayingCard key={cid} cardId={cid} compact />
                   ))}
                 </div>
-                <div className="arena-toolbar__group">
-                  <span className="pill">
-                    {TABLE_SEATS[snapshot.public.currentTrick.lastPlayer].name} đánh{' '}
+                <div className="center-trick__caption">
+                  <span>
+                    {TABLE_SEATS[snapshot.public.currentTrick.lastPlayer].name} ·{' '}
                     {formatComboKindVi(snapshot.public.currentTrick.combo.kind)}
                   </span>
                   {snapshot.public.currentTrick.pendingCut ? (
-                    <span className="pill pill--crimson mono">
+                    <span className="center-trick__cut">
                       Chặt chồng +{snapshot.public.currentTrick.pendingCut.accumulatedPenalty}
                     </span>
                   ) : null}
                 </div>
               </>
+            ) : snapshot ? (
+              <div className="center-trick__empty">Vòng mới — Đánh tự do</div>
             ) : (
-              <div className="center-trick__empty">
-                {snapshot ? 'Vòng mới — Đánh tự do' : 'Bàn đấu sẵn sàng'}
+              <div className="center-trick__start">
+                {wasmReady ? (
+                  <button
+                    type="button"
+                    className="btn btn--primary btn--start"
+                    onClick={onStartRound}
+                  >
+                    Chia bài ván mới
+                  </button>
+                ) : (
+                  <>
+                    <span className="center-trick__empty">
+                      {wasmError ?? 'Đang chuẩn bị bàn đấu…'}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn-link"
+                      onClick={() => setPreviewHandActive((v) => !v)}
+                    >
+                      {previewHandActive ? 'Ẩn bài thử' : 'Xem thử tay bài'}
+                    </button>
+                  </>
+                )}
               </div>
             )}
           </div>
 
-          {renderSeat(3, 'seat-card--right')}
+          {renderSeat(3, 'opponent-seat--right')}
         </div>
 
-        {/* Bottom Seat: Human 13-Card Hand + Touch Swipe Multi-Select + Action Bar */}
+        {/* Human Hand (Curved Natural Fan + Swipe Multi-Select) & Dual Primary Actions */}
         <section
           ref={humanZoneRef}
           aria-hidden={probeActive && hudContract.strictBlindProbeHand}
@@ -655,11 +586,11 @@ export const TableArena: React.FC<TableArenaProps> = ({
             onPointerCancel={handleHandPointerEnd}
           >
             {activeHandCards.length === 0 ? (
-              <span className="center-trick__empty">
-                Chưa có ván đấu đang chạy
+              <span className="center-trick__empty" aria-hidden="true">
+                ·
               </span>
             ) : (
-              activeHandCards.map((cid) => {
+              activeHandCards.map((cid, idx) => {
                 const isSelected = selectedIds.includes(cid);
                 const allowDim =
                   !isCombatMode &&
@@ -667,8 +598,22 @@ export const TableArena: React.FC<TableArenaProps> = ({
                   isHumanTurn &&
                   legalSingleCardIds.size > 0 &&
                   !legalSingleCardIds.has(cid);
+                const delta = idx - midIdx;
+                const norm =
+                  activeHandCards.length <= 1 ? 0 : delta / maxHalf;
+                const slotStyle =
+                  mobileHandLayout === 'rows'
+                    ? undefined
+                    : ({
+                        '--fan-deg': `${(delta * 1.25).toFixed(2)}deg`,
+                        '--fan-y': `${(norm * norm * 9).toFixed(1)}px`,
+                      } as React.CSSProperties);
                 return (
-                  <div key={cid} className="human-hand__slot">
+                  <div
+                    key={cid}
+                    className="human-hand__slot"
+                    style={slotStyle}
+                  >
                     <PlayingCard
                       cardId={cid}
                       interactive
@@ -684,41 +629,48 @@ export const TableArena: React.FC<TableArenaProps> = ({
           </div>
 
           <div className="human-controls">
-            <div className="arena-toolbar__group">
-              <span className="pill mono">
-                Đang chọn: {selectedIds.length} lá
-                {selectedCombo ? ` · ${formatComboKindVi(selectedCombo.kind)}` : ''}
-              </span>
-              {statusMessage ? (
-                <span className="toast-status" role="status">
-                  {statusMessage}
-                </span>
-              ) : null}
-            </div>
-
-            <div className="human-controls__actions">
+            <div className="human-controls__meta">
               <button
                 type="button"
-                className="btn btn--ghost btn--sm"
+                className="btn-link"
                 onClick={handleCycleSort}
               >
                 Xếp bài ({sortMode === 'rank' ? 'Giá trị' : 'Chất'})
                 <span className="kbd-hint">S</span>
               </button>
 
-              <button
-                type="button"
-                className="btn btn--ghost btn--sm"
-                onClick={handleClearSelection}
-                disabled={selectedIds.length === 0}
-              >
-                Bỏ chọn <span className="kbd-hint">Esc</span>
-              </button>
+              {selectedIds.length > 0 ? (
+                <>
+                  <span className="meta-dot" aria-hidden="true">·</span>
+                  <span className="selection-readout">
+                    {selectedIds.length} lá
+                    {selectedCombo
+                      ? ` · ${formatComboKindVi(selectedCombo.kind)}`
+                      : ''}
+                  </span>
+                  <span className="meta-dot" aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    className="btn-link"
+                    onClick={handleClearSelection}
+                  >
+                    Bỏ chọn
+                  </button>
+                </>
+              ) : null}
 
+              {statusMessage ? (
+                <span className="selection-feedback" role="status">
+                  {statusMessage}
+                </span>
+              ) : null}
+            </div>
+
+            <div className="human-controls__actions">
               {isCutWindow ? (
                 <button
                   type="button"
-                  className="btn btn--danger btn--sm"
+                  className="btn btn--secondary-danger"
                   onClick={() => onSubmitAction({ type: 'DeclineCutWindow' })}
                 >
                   Không chặt
@@ -726,7 +678,7 @@ export const TableArena: React.FC<TableArenaProps> = ({
               ) : (
                 <button
                   type="button"
-                  className="btn btn--sm"
+                  className="btn btn--secondary"
                   onClick={handlePass}
                   disabled={!canPass}
                 >

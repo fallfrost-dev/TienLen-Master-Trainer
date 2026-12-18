@@ -23,7 +23,7 @@ export interface SuitIconProps {
  */
 export const SuitIcon: React.FC<SuitIconProps> = ({
   suit,
-  size = 13,
+  size = 12,
   className,
 }) => {
   switch (suit) {
@@ -126,14 +126,17 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
     <>
       <span className="playing-card__corner">
         <span className="playing-card__rank">{rankLabel}</span>
-        <SuitIcon suit={suit} size={compact ? 10 : 12} />
+        <SuitIcon suit={suit} size={compact ? 9 : 11} />
       </span>
       <span className="playing-card__center">
-        <SuitIcon suit={suit} size={compact ? 18 : 26} />
+        <SuitIcon suit={suit} size={compact ? 18 : 24} />
       </span>
-      <span className="playing-card__corner playing-card__corner--bottom" aria-hidden="true">
+      <span
+        className="playing-card__corner playing-card__corner--bottom"
+        aria-hidden="true"
+      >
         <span className="playing-card__rank">{rankLabel}</span>
-        <SuitIcon suit={suit} size={compact ? 10 : 12} />
+        <SuitIcon suit={suit} size={compact ? 9 : 11} />
       </span>
     </>
   );
@@ -190,7 +193,7 @@ export const OpponentCardStack: React.FC<OpponentCardStackProps> = ({
   seatName,
 }) => {
   if (cardCount <= 0) {
-    return <span className="pill pill--emerald">Hết bài</span>;
+    return <span className="seat-finished-label">Hết bài</span>;
   }
 
   if (displayMode === 'BlankHiddenStack') {
@@ -217,11 +220,13 @@ export const OpponentCardStack: React.FC<OpponentCardStackProps> = ({
           : `${seatName}: xấp bài vật lý`
       }
     >
-      {Array.from({ length: visualBacks }).map((_, idx) => (
-        <div key={idx} className="card-back card-back--stacked" aria-hidden="true" />
-      ))}
+      <div className="card-back-stack__fans" aria-hidden="true">
+        {Array.from({ length: visualBacks }).map((_, idx) => (
+          <div key={idx} className="card-back card-back--stacked" />
+        ))}
+      </div>
       {showNumericCount ? (
-        <span className="pill mono" style={{ marginLeft: 8 }} data-testid="hud-card-counter">
+        <span className="seat-card-count mono" data-testid="hud-card-counter">
           {cardCount}
         </span>
       ) : null}

@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DrillsAndRulesPanel } from '../components/DrillsAndRulesPanel.tsx';
 import { ForensicLab } from '../components/ForensicLab.tsx';
+import { SettingsSheet } from '../components/SettingsSheet.tsx';
 import { TableArena } from '../components/TableArena.tsx';
 import {
   AI_BUDGET_MS,
@@ -83,7 +84,7 @@ describe('Milestone 8: PWA Storage, Backup, Mobile Arena & Zero AI Nerf', () => 
     }
   });
 
-  it('supports touch swipe multi-select across 13 cards and mobile layout toggling in TableArena', () => {
+  it('supports touch swipe multi-select across 13 cards in TableArena and toggles layout inside SettingsSheet', () => {
     const onChangeLayout = vi.fn();
     render(
       <TableArena
@@ -99,18 +100,58 @@ describe('Milestone 8: PWA Storage, Backup, Mobile Arena & Zero AI Nerf', () => 
         lastError={null}
         lastProbeAck={null}
         mobileHandLayout="fan"
-        onChangeMobileHandLayout={onChangeLayout}
-        onToggleCombatMode={vi.fn()}
         onStartRound={vi.fn()}
         onSubmitAction={vi.fn()}
-        onPreviewSampleProbe={vi.fn()}
       />,
     );
 
+    // Arena must stay uncluttered without inline config toolbars
+    expect(screen.queryByText(/Offline Ready/i)).toBeNull();
+    expect(screen.queryByText(/WASM Master/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Thử Probe Modal/i })).toBeNull();
+
     fireEvent.click(screen.getByRole('button', { name: /Xem thử tay bài/i }));
 
+    render(
+      <SettingsSheet
+        open={true}
+        onClose={vi.fn()}
+        memoryLevel={2}
+        assistanceMode="CombatStandard"
+        cadence="Standard"
+        timerPolicy={{ type: 'StrictTimed', autoSubmitOnExpire: true }}
+        strictBlindProbeHand={false}
+        trainingAidDimIllegal={false}
+        ruleConfig={DEFAULT_RULE_CONFIG}
+        aiBudget="Master450"
+        profile={INITIAL_USER_MEMORY_PROFILE}
+        wasmReady={false}
+        mobileHandLayout="fan"
+        batterySaver={false}
+        matchHistory={[]}
+        storagePersisted={null}
+        benchmarkRunning={false}
+        benchmarkReport={null}
+        onChangeMemoryLevel={vi.fn()}
+        onChangeAssistanceMode={vi.fn()}
+        onChangeCadence={vi.fn()}
+        onChangeTimerPolicy={vi.fn()}
+        onChangeStrictBlindHand={vi.fn()}
+        onChangeTrainingAidDimIllegal={vi.fn()}
+        onChangeRuleConfig={vi.fn()}
+        onChangeAiBudget={vi.fn()}
+        onChangeMobileHandLayout={onChangeLayout}
+        onChangeBatterySaver={vi.fn()}
+        onPreviewSampleProbe={vi.fn()}
+        onExportBackup={vi.fn()}
+        onImportBackup={vi.fn()}
+        onResetProgress={vi.fn()}
+        onRunBenchmark={vi.fn()}
+      />,
+    );
+
     const layoutBtn = screen.getByRole('button', {
-      name: /Chuyển bố cục tay bài trên điện thoại/i,
+      name: /Chuyển bố cục tay bài 2 hàng trên điện thoại/i,
     });
     fireEvent.click(layoutBtn);
     expect(onChangeLayout).toHaveBeenCalledWith('rows');
