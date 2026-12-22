@@ -106,3 +106,6 @@ Bộ phân hóa lấy thế có người còn 1–5 lá, ít nhất hai nước 
 - Nhánh grandmaster-3 tại e864542 chứa Phase 1 và WASM tương ứng. Chạy node web/e2e/tactical-gate.mjs từ gốc dự án.
 - Nhánh grandmaster-3-ai-lab tại ee39d5a là đối chứng có CLI kiểm định. Bản C ở 308dcd5 chỉ dùng để kiểm thử native, chưa thay thế WASM.
 - Dùng cargo run --release -p tienlen-cli -- --strength cho cấu hình cũ và thêm --master cho 900 vòng. Thay --strength bằng --divergence để đo độ phân hóa.
+
+## Phase 2 · Chốt theo quyết định người dùng sau hai vòng
+**SIMULATED** — Merge 5686a0d từ 566cb0a, mặc định mask 5 (P+R), không tăng vòng hay dùng phân bố dạng bài của T. python crates/tienlen-cli/paired.py duel 500 900 5 cho 125/500 trận thắng, 125 trận mỗi ghế. Net EV −0,2420 so với +0,0807 của mỗi đối thủ, khoảng 95% của chênh lệch [−1,208, +0,563]. Cóng 1,60%, thối 18,80%. Mẫu này chưa chứng minh tương đương hoặc suy giảm. Chấp nhận cấu hình theo chỉ định, không ghi đạt mốc 29%.
