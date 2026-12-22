@@ -169,7 +169,10 @@ test('touch swipe selects a range and one undo restores the hand', async ({page,
 test('Intensive probe follows all actions and releases the human hand after an answer', async ({page}) => {
   test.setTimeout(60000);
   await page.addInitScript(() => {
-    localStorage.tienlen_master_preferences_v1 = JSON.stringify({cadence:'Intensive',playbackMs:500});
+    // This exact seeded pass sequence belongs to the count-cards rules.
+    localStorage.tienlen_master_preferences_v1 = JSON.stringify({
+      cadence:'Intensive',playbackMs:500,ruleConfig:{gameMode:'DemLa'},
+    });
   });
   await open(page, 16);
   const pass = page.locator('.human-controls .btn--secondary');
@@ -322,4 +325,76 @@ test('repeat plays, a six-card cut, passes, flip, then a clean new trick', async
   await page.locator('.trick-tile').first().waitFor();
   const fresh = await page.locator('.trick-tile').evaluateAll(els=>els.map(e=>e.dataset.tile));
   expect(fresh.some(id=>ids.includes(id))).toBe(false);
+});
+
+test('ranked game continues to third, asks late questions and keeps placements after reload', async ({page}) => {
+  test.setTimeout(145000);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.addInitScript(() => {
+    localStorage.tienlen_master_preferences_v1 ??= JSON.stringify({playbackMs:500,cadence:'Standard'});
+  });
+  await open(page, 15);
+  const result = page.locator('.finish-order');
+  const play = page.locator('.human-controls .btn--primary');
+  const pass = page.locator('.human-controls .btn--secondary');
+  const hand = page.locator('.human-hand:not([inert]) button');
+  const probe = page.locator('.probe-dialog[open]');
+  const prompts = [];
+  for (let i=0;i<55;i++) {
+    await page.waitForFunction(()=>document.querySelector(
+      '.finish-order,.probe-dialog[open],.human-hand:not([inert]) button,.human-controls .btn--secondary-danger'
+    ), null, {timeout:35000});
+    if (await result.count()) break;
+    if (await probe.count()) {
+      const title = await page.locator('#probe-modal-title').innerText();
+      prompts.push(title);
+      if (/Ai đã về|Hai người nào/.test(title)) {
+        expect(await page.locator('.arena-table-stage').getAttribute('data-phase')).toBeNull();
+        await expect(probe.locator('.probe-choice')).toHaveCount(4);
+        await expect(page.locator('.arena-table-stage .finish-place')).toHaveCount(0);
+        await expect(page.locator('.human-hand')).not.toContainText('Bạn về');
+      }
+      await probe.locator('.probe-choice').first().tap();
+      if (title.includes('Hai người nào')) await probe.locator('.probe-choice').nth(1).tap();
+      const confirm = page.getByText('Xác nhận',{exact:true});
+      if (await confirm.isEnabled()) await confirm.tap();
+      await probe.waitFor({state:'hidden',timeout:16000});
+    } else if (await page.locator('.human-controls .btn--secondary-danger').count()) {
+      await page.locator('.human-controls .btn--secondary-danger').tap();
+    } else if (await pass.isEnabled()) {
+      await pass.tap();
+    } else {
+      await hand.first().tap({position:{x:9,y:23}});
+      await play.tap({timeout:2500});
+    }
+    await page.waitForTimeout(120);
+  }
+  console.log('Prompts',prompts);
+  await expect(result.locator('li')).toHaveCount(4);
+  const order = await result.locator('strong').allTextContents();
+  expect(order.slice().sort()).toEqual(['Bạn','Control','Predator','Tempo']);
+  expect(prompts.some(t=>/Ai đã về|Hai người nào/.test(t))).toBe(true);
+  await page.waitForFunction(()=>localStorage.tienlen_master_match_history_v1);
+  const events = await page.evaluate(()=>JSON.parse(localStorage.tienlen_master_match_history_v1)[0].report.eventHistory);
+  const shown = await page.evaluate(()=>window.turns.filter(t=>t.actor!==undefined).map(t=>Number(t.actor)));
+  expect(shown).toEqual(events.filter(e=>['ComboPlayed','Passed'].includes(e.type)).map(e=>e.player));
+  const finishers = events.filter(e=>e.type==='PlayerFinished').map(e=>['Bạn','Tempo','Predator','Control'][e.player]);
+  expect(finishers).toEqual(order.slice(0,3));
+  await page.reload();
+  await page.getByRole('tab').nth(1).tap();
+  await page.locator('.history-tab').first().tap();
+  await expect(result.locator('strong')).toHaveText(order);
+});
+
+test('existing count-cards choice survives upgrade and the opening selector saves ranked mode', async ({page}) => {
+  await page.addInitScript(() => {
+    localStorage.tienlen_master_preferences_v1 ??= JSON.stringify({ruleConfig:{gameMode:'DemLa'}});
+  });
+  await page.goto('./');
+  const mode = page.getByLabel('Thể thức ván mới');
+  await expect(mode).toHaveValue('DemLa');
+  await mode.selectOption('NhatNhiBaBet');
+  await page.waitForFunction(()=>JSON.parse(localStorage.tienlen_master_preferences_v1).ruleConfig.gameMode==='NhatNhiBaBet');
+  await page.reload();
+  await expect(mode).toHaveValue('NhatNhiBaBet');
 });
