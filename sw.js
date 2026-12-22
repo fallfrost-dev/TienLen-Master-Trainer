@@ -1,13 +1,13 @@
 /* Auto-generated offline-first Service Worker for Tiến Lên Master Trainer */
-const CACHE_NAME = "tienlen-master-offline-a9b8b6129f4b";
+const CACHE_NAME = "tienlen-master-offline-6ef053d4e63d";
 const CACHE_PREFIX = 'tienlen-master-offline-';
 const PRECACHE_PATHS = [
   "",
   "index.html",
-  "assets/ai.worker-HL34GHGM.js",
-  "assets/index-CO_dpHt2.js",
-  "assets/index-CkUf25AH.css",
-  "assets/table.worker-ZAXTVoRm.js",
+  "assets/ai.worker-B3RzfyBR.js",
+  "assets/index-BLTOKrtj.css",
+  "assets/index-D7xzcrS_.js",
+  "assets/table.worker-xbvN6jH_.js",
   "icons/apple-touch-icon-180.png",
   "icons/icon-192.png",
   "icons/icon-512.png",
