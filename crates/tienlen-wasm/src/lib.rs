@@ -201,6 +201,7 @@ pub extern "C" fn table_create_session(ptr: *const u8, len: usize) -> *const u8 
             AssistanceMode::CombatProBlind => MemoryConfig::combat_pro_blind(level, seed ^ 0xBEEF),
             AssistanceMode::DrillFocused => MemoryConfig::drill_default(level, seed ^ 0xBEEF),
         };
+        mem_cfg.exact_recall = json.get("exactRecall").and_then(Json::as_bool) == Some(true);
         mem_cfg.cadence = cadence;
         mem_cfg.timer_policy = timer_policy;
 
@@ -1192,6 +1193,14 @@ fn encode_probe_payload(out: &mut String, payload: &ProbePayload) {
         }
         ProbePayload::OwnerAttribution { card_id } => {
             let _ = write!(out, "{{\"type\":\"OwnerAttribution\",\"cardId\":{card_id}}}");
+        }
+        ProbePayload::CanBeat { target } => {
+            out.push_str("{\"type\":\"CanBeat\",\"target\":");
+            encode_combo(out, *target);
+            out.push('}');
+        }
+        ProbePayload::PairOdds { rank } => {
+            let _ = write!(out, "{{\"type\":\"PairOdds\",\"rank\":{rank}}}");
         }
         ProbePayload::DeadCardQuad { rank } => {
             let _ = write!(out, "{{\"type\":\"DeadCardQuad\",\"rank\":{rank}}}");

@@ -301,9 +301,32 @@ fn test_3_all_5_levels_probe_eligibility_filtering() {
         now_ms: 5000,
     });
 
-    // Helper: collect eligible probes across levels
+    for lvl in MemoryLevel::ALL {
+        let scheduler = ProbeScheduler::new(MemoryConfig::combat_default(lvl, 55));
+        let questions = scheduler.build_eligible_probes(&ledger, &view0.public, TriggerWindow::TrickBoundary, None);
+        assert!(questions.iter().any(|(q,_)| matches!(q.payload, ProbePayload::UnseenRankCount {rank:12})
+            && q.expected == ProbeAnswer::Count(ledger.unseen_rank_count(12))));
+        let mut bombs = [false; 3];
+        let mut odds = false;
+        for (q, _) in questions {
+            match q.payload {
+                ProbePayload::OpponentCardCount { .. } | ProbePayload::UnseenRankCount { .. } => (),
+                ProbePayload::CanBeat { target } => {
+                    assert!(lvl.as_u8() >= 2);
+                    assert_eq!(target.mask.0 & ledger.my_hand.0, target.mask.0);
+                }
+                ProbePayload::DeadCardQuad { .. } => bombs[0] = true,
+                ProbePayload::DeadCardConsecutivePairs { num_pairs, .. } => bombs[num_pairs as usize - 2] = true,
+                ProbePayload::PairOdds { .. } => odds = true,
+                _ => panic!("unexpected strategic question {:?}", q.payload),
+            }
+        }
+        assert_eq!(bombs, [lvl.as_u8() >= 4; 3]);
+        assert_eq!(odds, lvl.as_u8() == 5);
+    }
+    // The optional exact recall exercise retains the legacy bank across levels.
     let get_probes = |lvl: MemoryLevel| -> Vec<ProbeInstance> {
-        let sched = ProbeScheduler::new(MemoryConfig::combat_default(lvl, 55));
+        let sched = ProbeScheduler::new(MemoryConfig { exact_recall: true, ..MemoryConfig::combat_default(lvl, 55) });
         sched
             .build_eligible_probes(&ledger, &view0.public, TriggerWindow::TrickBoundary, None)
             .into_iter()
@@ -957,6 +980,7 @@ fn ranked_finish_questions_follow_public_placements_and_respect_cooldowns() {
         let rules = default_test_config(GameMode::NhatNhiBaBet);
         let mut game = GameState::from_hands(hands, seed, rules, true, None).unwrap();
         let mut config = MemoryConfig::combat_default(MemoryLevel::L2HighTier, seed);
+        config.exact_recall = true;
         config.cadence = [ProbeCadence::Light, ProbeCadence::Standard, ProbeCadence::Intensive]
             [(seed % 3) as usize];
         let mut memory = MemoryEngine::new(config, PlayerId(0), hands[0]).unwrap();

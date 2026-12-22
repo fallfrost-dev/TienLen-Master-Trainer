@@ -218,7 +218,7 @@ fn qa_mem_all_5_levels_masks_and_exact_probe_boundaries() {
     });
 
     let probes_for = |lvl: MemoryLevel| -> Vec<ProbeInstance> {
-        let sched = ProbeScheduler::new(MemoryConfig::combat_default(lvl, 123));
+        let sched = ProbeScheduler::new(MemoryConfig { exact_recall: true, ..MemoryConfig::combat_default(lvl, 123) });
         sched
             .build_eligible_probes(&ledger, &v0.public, TriggerWindow::TrickBoundary, None)
             .into_iter()

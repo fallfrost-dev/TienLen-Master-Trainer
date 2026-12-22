@@ -67,6 +67,8 @@ pub enum QueryPolarity {
 /// Concrete typed probe question parameters.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProbePayload {
+    CanBeat { target: Combo },
+    PairOdds { rank: u8 },
     FinishPlace { placement: u8 },
     RemainingPlayers,
     MissingSuit {
@@ -121,6 +123,7 @@ impl ProbePayload {
     #[inline]
     pub const fn kind(&self) -> ProbeKind {
         match self {
+            Self::CanBeat { .. } | Self::PairOdds { .. } => ProbeKind::DeadCardInference,
             Self::FinishPlace { .. } | Self::RemainingPlayers => ProbeKind::FinishRecall,
             Self::MissingSuit { .. } => ProbeKind::MissingSuitRecall,
             Self::UnseenRankCount { .. } | Self::OpponentCardCount { .. } => {
@@ -144,6 +147,8 @@ impl ProbePayload {
     /// Canonical fingerprint to avoid repeating the exact same question inside a single round.
     pub fn fingerprint(&self) -> u64 {
         match *self {
+            Self::CanBeat { target } => (1 << 60) | target.mask.0,
+            Self::PairOdds { rank } => (2 << 60) | rank as u64,
             Self::MissingSuit { rank, polarity } => {
                 0x0100 | ((rank as u64) << 1) | (matches!(polarity, QueryPolarity::Played) as u64)
             }
@@ -190,6 +195,8 @@ impl ProbePayload {
     pub const fn default_timeout_ms(&self, level: MemoryLevel) -> u32 {
         let is_l5 = matches!(level, MemoryLevel::L5Grandmaster);
         match self {
+            Self::CanBeat { .. } => 9000,
+            Self::PairOdds { .. } => 15000,
             Self::UnseenRankCount { .. }
             | Self::OpponentCardCount { .. }
             | Self::DeadCardQuad { .. }
@@ -395,7 +402,18 @@ impl ProbeScheduler {
             return ProbeDecision::None;
         }
 
-        let min_cd = self.config.cadence.min_cooldown_events();
+        let strategic = !self.config.exact_recall;
+        if strategic {
+            let cap = match self.config.cadence {
+                crate::ProbeCadence::Light => 1,
+                crate::ProbeCadence::Standard => 2,
+                crate::ProbeCadence::Intensive => 4,
+            };
+            if self.probes_fired >= cap || public.phase != PublicPhase::Playing {
+                return ProbeDecision::None;
+            }
+        }
+        let min_cd = self.config.cadence.min_cooldown_events() + if strategic { 4 } else { 0 };
         let events_since_last = match self.last_probe_event_seq {
             Some(prev) => event_seq.saturating_sub(prev),
             None => event_seq,
@@ -412,7 +430,7 @@ impl ProbeScheduler {
         // the finishing play, a hidden cut window, or the normal cooldown.
         let stage = public.finished_order.len();
         let limit = if self.config.cadence == crate::ProbeCadence::Light { 1 } else { 2 };
-        if public.config.game_mode == tienlen_core::GameMode::NhatNhiBaBet
+        if !strategic && public.config.game_mode == tienlen_core::GameMode::NhatNhiBaBet
             && public.phase == PublicPhase::Playing
             && (1..=2).contains(&stage)
             && stage > self.last_finish_stage
@@ -468,7 +486,7 @@ impl ProbeScheduler {
                 ^ (self.probes_fired as u64),
         );
         let u = ((rng.next_u64() >> 11) as f64) * (1.0 / ((1u64 << 53) as f64));
-        if u >= p_fire as f64 {
+        if u >= p_fire as f64 * if strategic { 0.8 } else { 1.0 } {
             return ProbeDecision::None;
         }
 
@@ -519,6 +537,26 @@ impl ProbeScheduler {
         let event_seq = public.event_history.len() as u32;
         let played_count = ledger.played_mask.len();
         let mut out: Vec<(ProbeInstance, f32)> = Vec::new();
+
+        if !self.config.exact_recall {
+            crate::strategy::questions(ledger, public, level.as_u8(), |payload, expected, weight| {
+                // Avoid spending two scarce interruptions on the same seat-count task.
+                let relevant = match payload {
+                    ProbePayload::OpponentCardCount { seat } => {
+                        if PlayerId::ALL.iter().any(|&prev| self.asked_fingerprints.contains(
+                            &ProbePayload::OpponentCardCount { seat: prev }.fingerprint()
+                        )) { return; }
+                        ledger.last_actor_event_seq(seat)
+                    }
+                    ProbePayload::UnseenRankCount { rank } | ProbePayload::PairOdds { rank }
+                    | ProbePayload::DeadCardQuad { rank } => ledger.latest_played_seq_for_rank(rank),
+                    _ => event_seq,
+                };
+                self.push_if_fresh(&mut out, payload, expected, relevant, event_seq,
+                    played_count, window, weight);
+            });
+            return out;
+        }
 
         // 1. MissingSuitRecall
         let w_suit = compute_probe_weight(level, profile, ProbeKind::MissingSuitRecall);

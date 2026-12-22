@@ -343,6 +343,7 @@ impl CombatHudContract {
 /// Top-level memory training configuration (strictly isolated from `tienlen-ai`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct MemoryConfig {
+    pub exact_recall: bool,
     pub level: MemoryLevel,
     pub assistance_mode: AssistanceMode,
     pub hud_contract: CombatHudContract,
@@ -355,6 +356,7 @@ pub struct MemoryConfig {
 impl MemoryConfig {
     pub const fn combat_default(level: MemoryLevel, match_seed: u64) -> Self {
         Self {
+            exact_recall: false,
             level,
             assistance_mode: AssistanceMode::CombatStandard,
             hud_contract: CombatHudContract::for_mode(AssistanceMode::CombatStandard),
@@ -369,6 +371,7 @@ impl MemoryConfig {
 
     pub const fn combat_pro_blind(level: MemoryLevel, match_seed: u64) -> Self {
         Self {
+            exact_recall: false,
             level,
             assistance_mode: AssistanceMode::CombatProBlind,
             hud_contract: CombatHudContract::for_mode(AssistanceMode::CombatProBlind),
@@ -383,6 +386,7 @@ impl MemoryConfig {
 
     pub const fn drill_default(level: MemoryLevel, match_seed: u64) -> Self {
         Self {
+            exact_recall: false,
             level,
             assistance_mode: AssistanceMode::DrillFocused,
             hud_contract: CombatHudContract::for_mode(AssistanceMode::DrillFocused),

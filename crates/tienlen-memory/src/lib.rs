@@ -10,6 +10,7 @@ pub mod forensics;
 pub mod ledger;
 pub mod levels;
 pub mod probes;
+mod strategy;
 
 pub use drills::{
     find_drill_deal, AdaptiveDrillScheduler, DrillArchetype, DrillDealResult, LevelMasteryStats,

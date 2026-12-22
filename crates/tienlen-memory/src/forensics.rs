@@ -547,6 +547,8 @@ pub fn classify_probe_error(
         }
 
         ProbePayload::OpponentCardCount { .. }
+        | ProbePayload::CanBeat { .. }
+        | ProbePayload::PairOdds { .. }
         | ProbePayload::DeadCardQuad { .. }
         | ProbePayload::DeadCardStraight { .. }
         | ProbePayload::DeadCardConsecutivePairs { .. }
