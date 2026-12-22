@@ -4,7 +4,6 @@ import {
   AssistanceMode,
   CardId,
   CombatHudContract,
-  Combo,
   HumanTableSnapshot,
   MemoryLevel,
   PlayerId,
@@ -16,9 +15,11 @@ import {
   formatCardLabel,
   formatComboKindVi,
   maskToCards,
+  maskFromCards,
   sortCardsAscending,
   sortCardsBySuitThenRank,
 } from '../utils/cards.ts';
+import { smartChoices } from '../utils/smartSelect.ts';
 import { SAMPLE_HUMAN_HAND_CARDS } from '../utils/sampleData.ts';
 import { MobileHandLayout } from '../utils/storage.ts';
 import { WasmRuntimeStatus } from '../workers/useEngineBridge.ts';
@@ -31,6 +32,8 @@ export interface TableArenaProps {
   assistanceMode: AssistanceMode;
   hudContract: CombatHudContract;
   probeActive: boolean;
+  smartSelect?: boolean;
+  inputLocked?: boolean;
   settingsOpen?: boolean;
   tableWasmStatus: WasmRuntimeStatus;
   aiWasmStatus: WasmRuntimeStatus;
@@ -78,6 +81,8 @@ export const TableArena: React.FC<TableArenaProps> = ({
   assistanceMode,
   hudContract,
   probeActive,
+  smartSelect = true,
+  inputLocked = false,
   settingsOpen = false,
   tableWasmStatus,
   aiWasmStatus,
@@ -89,7 +94,14 @@ export const TableArena: React.FC<TableArenaProps> = ({
   onStartRound,
   onSubmitAction,
 }) => {
-  const [selectedIds, setSelectedIds] = useState<CardId[]>([]);
+  type Selection = { ids: CardId[]; anchor?: CardId };
+  const [history, setHistory] = useState<Selection[]>([]);
+  const current = history.at(-1);
+  const selectedIds = current?.ids ?? [];
+  const remember = useCallback((next: Selection) => {
+    setHistory(prev => [...prev.slice(-49), next]);
+    setStatusMessage(null);
+  }, []);
   const [sortMode, setSortMode] = useState<SortMode>('rank');
   const [previewHandActive, setPreviewHandActive] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -100,8 +112,6 @@ export const TableArena: React.FC<TableArenaProps> = ({
   const publicZoneRef = useRef<HTMLDivElement | null>(null);
   const humanZoneRef = useRef<HTMLDivElement | null>(null);
   const handContainerRef = useRef<HTMLDivElement | null>(null);
-  const selectedIdsRef = useRef<CardId[]>([]);
-  selectedIdsRef.current = selectedIds;
 
   // Auto-fade transient probe acknowledgment after 2.2s so the table remains serene
   useEffect(() => {
@@ -120,7 +130,8 @@ export const TableArena: React.FC<TableArenaProps> = ({
 
   // Touch / pointer swipe multi-select state
   const swipeGestureRef = useRef<{
-    active: boolean;
+    pointerId: number;
+    before: CardId[];
     dragged: boolean;
     startX: number;
     startY: number;
@@ -129,7 +140,7 @@ export const TableArena: React.FC<TableArenaProps> = ({
     targetSelected: boolean;
     visited: Set<CardId>;
   } | null>(null);
-  const lastDragFinishedAtRef = useRef<number>(0);
+  const lastDragFinishedAtRef = useRef<number>(-Infinity);
 
   useEffect(() => {
     const endSwipeIfActive = () => {
@@ -166,9 +177,10 @@ export const TableArena: React.FC<TableArenaProps> = ({
   }, [snapshot, previewHandActive, sortMode]);
 
   useEffect(() => {
-    const validSet = new Set(activeHandCards);
-    setSelectedIds((prev) => prev.filter((id) => validSet.has(id)));
-  }, [activeHandCards]);
+    setHistory([]);
+    setStatusMessage(null);
+    swipeGestureRef.current = null;
+  }, [snapshot?.myHand, snapshot?.public.currentTurn, smartSelect]);
 
   // Enforce native DOM inert on veiled zones while Memory Probe is open
   useEffect(() => {
@@ -181,21 +193,17 @@ export const TableArena: React.FC<TableArenaProps> = ({
     }
   }, [probeActive, hudContract.strictBlindProbeHand]);
 
-  const selectedCombo: Combo | null = useMemo(
-    () => classifySelectedCards(selectedIds),
-    [selectedIds],
+  const selectedMask = maskFromCards(selectedIds);
+  const selectedAction = snapshot?.legalActions.find(
+    action => action.type === 'Play' && action.combo.mask === selectedMask,
   );
-
-  const legalPlayMasks = useMemo(() => {
-    const masks = new Set<number>();
-    if (!snapshot) return masks;
-    for (const action of snapshot.legalActions) {
-      if (action.type === 'Play') {
-        masks.add(action.combo.mask);
-      }
-    }
-    return masks;
-  }, [snapshot]);
+  const selectedCombo = selectedAction?.type === 'Play' ? selectedAction.combo
+    : snapshot ? null : classifySelectedCards(selectedIds);
+  const choices = useMemo(() =>
+    snapshot && smartSelect && current?.anchor !== undefined
+      ? smartChoices(snapshot.legalActions, current.anchor, !!snapshot.public.currentTrick)
+      : [], [snapshot, smartSelect, current?.anchor]);
+  const choiceIndex = choices.findIndex(c => c.combo.mask === selectedMask);
 
   const legalSingleCardIds = useMemo(() => {
     const ids = new Set<CardId>();
@@ -210,7 +218,9 @@ export const TableArena: React.FC<TableArenaProps> = ({
     return ids;
   }, [snapshot]);
 
+  const blocked = inputLocked || !isActiveTab || settingsOpen || probeActive;
   const isHumanTurn =
+    !blocked &&
     !!snapshot &&
     snapshot.engineStatus === 'Active' &&
     snapshot.public.phase !== 'Terminal' &&
@@ -225,35 +235,29 @@ export const TableArena: React.FC<TableArenaProps> = ({
     snapshot.public.phase === 'CutWindow' &&
     snapshot.legalActions.some((a) => a.type === 'DeclineCutWindow');
 
-  const applyCardSelectionState = useCallback(
-    (cardId: CardId, shouldSelect: boolean) => {
-      setSelectedIds((prev) => {
-        const exists = prev.includes(cardId);
-        if (shouldSelect && !exists) return [...prev, cardId];
-        if (!shouldSelect && exists) return prev.filter((id) => id !== cardId);
-        return prev;
-      });
-      setStatusMessage(null);
-    },
-    [],
-  );
+  const canSelect = isHumanTurn || (!blocked && !snapshot && previewHandActive);
 
-  const handleToggleCard = useCallback((cardId: CardId) => {
-    if (performance.now() - lastDragFinishedAtRef.current < 150) {
-      return;
+  useEffect(() => {
+    if (!canSelect) swipeGestureRef.current = null;
+  }, [canSelect]);
+
+  const handleToggleCard = (cardId: CardId) => {
+    if (!canSelect || performance.now() - lastDragFinishedAtRef.current < 150) return;
+    if (smartSelect && snapshot && !selectedIds.length) {
+      const first = smartChoices(snapshot.legalActions, cardId, !!snapshot.public.currentTrick)[0];
+      if (first) {
+        remember({ ids: first.cards, anchor: cardId });
+        return;
+      }
     }
-    setSelectedIds((prev) =>
-      prev.includes(cardId)
-        ? prev.filter((id) => id !== cardId)
-        : [...prev, cardId],
-    );
-    setStatusMessage(null);
-  }, []);
+    remember({ ids: selectedIds.includes(cardId)
+      ? selectedIds.filter(id => id !== cardId) : [...selectedIds, cardId] });
+  };
 
   const readCardIdFromTarget = (target: EventTarget | null): CardId | null => {
     if (!(target instanceof Element)) return null;
     const btn = target.closest<HTMLElement>('[data-card-id]');
-    if (!btn) return null;
+    if (!btn || !handContainerRef.current?.contains(btn)) return null;
     const raw = btn.getAttribute('data-card-id');
     if (raw === null) return null;
     const num = Number(raw);
@@ -261,14 +265,17 @@ export const TableArena: React.FC<TableArenaProps> = ({
   };
 
   const handleHandPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!canSelect || swipeGestureRef.current) return;
+    lastDragFinishedAtRef.current = -Infinity;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const startId = readCardIdFromTarget(e.target);
     if (startId === null) return;
     const startIdx = activeHandCards.indexOf(startId);
     if (startIdx === -1) return;
-    const currentlySelected = selectedIdsRef.current.includes(startId);
+    const currentlySelected = selectedIds.includes(startId);
     swipeGestureRef.current = {
-      active: true,
+      pointerId: e.pointerId,
+      before: selectedIds,
       dragged: false,
       startX: e.clientX,
       startY: e.clientY,
@@ -281,7 +288,7 @@ export const TableArena: React.FC<TableArenaProps> = ({
 
   const handleHandPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const g = swipeGestureRef.current;
-    if (!g || !g.active) return;
+    if (!canSelect || !g || g.pointerId !== e.pointerId) return;
 
     const hitEl =
       typeof document.elementFromPoint === 'function'
@@ -290,29 +297,26 @@ export const TableArena: React.FC<TableArenaProps> = ({
     const hitId = readCardIdFromTarget(hitEl);
     const dist = Math.hypot(e.clientX - g.startX, e.clientY - g.startY);
 
-    if (!g.dragged && (dist > 10 || (hitId !== null && hitId !== g.startId))) {
-      g.dragged = true;
-      applyCardSelectionState(g.startId, g.targetSelected);
-    }
-
-    if (g.dragged && hitId !== null) {
+    if (!g.dragged && dist <= 10 && (hitId === null || hitId === g.startId)) return;
+    const firstMove = !g.dragged;
+    g.dragged = true;
+    const previousSize = g.visited.size;
+    if (hitId !== null) {
       const hitIdx = activeHandCards.indexOf(hitId);
-      if (hitIdx !== -1) {
-        const lo = Math.min(g.lastIdx, hitIdx);
-        const hi = Math.max(g.lastIdx, hitIdx);
-        for (let idx = lo; idx <= hi; idx++) {
-          const cid = activeHandCards[idx];
-          if (cid !== undefined && !g.visited.has(cid)) {
-            g.visited.add(cid);
-            applyCardSelectionState(cid, g.targetSelected);
-          }
+      if (hitIdx >= 0) {
+        for (let i = Math.min(g.lastIdx, hitIdx); i <= Math.max(g.lastIdx, hitIdx); i++) {
+          g.visited.add(activeHandCards[i]!);
         }
         g.lastIdx = hitIdx;
-      } else if (!g.visited.has(hitId)) {
-        g.visited.add(hitId);
-        applyCardSelectionState(hitId, g.targetSelected);
       }
     }
+    if (!firstMove && previousSize === g.visited.size) return;
+    const ids = g.targetSelected
+      ? [...new Set([...g.before, ...g.visited])]
+      : g.before.filter(id => !g.visited.has(id));
+    // Replace the in-progress swipe so one undo reverses the whole gesture.
+    if (firstMove) remember({ ids });
+    else setHistory(prev => [...prev.slice(0, -1), { ids }]);
   };
 
   const handleHandPointerEnd = () => {
@@ -342,6 +346,7 @@ export const TableArena: React.FC<TableArenaProps> = ({
   );
 
   const handlePlaySelected = useCallback(() => {
+    if (!canSelect) return;
     if (!selectedCombo) {
       setStatusMessage('Tổ hợp bài đang chọn không hợp lệ.');
       return;
@@ -352,30 +357,21 @@ export const TableArena: React.FC<TableArenaProps> = ({
       );
       return;
     }
-    if (!isHumanTurn) {
-      setStatusMessage('Chưa tới lượt của bạn.');
-      return;
-    }
-    if (!legalPlayMasks.has(selectedCombo.mask)) {
-      setStatusMessage('Bộ bài chọn không chặt được bài trên bàn.');
-      return;
-    }
-    onSubmitAction({ type: 'Play', combo: selectedCombo });
-    setSelectedIds([]);
+    if (selectedAction) onSubmitAction(selectedAction);
+    setHistory([]);
     setStatusMessage(null);
-  }, [selectedCombo, selectedIds, snapshot, isHumanTurn, legalPlayMasks, onSubmitAction]);
+  }, [canSelect, selectedCombo, selectedIds, snapshot, selectedAction, onSubmitAction]);
 
   const handlePass = useCallback(() => {
     if (!canPass) return;
     onSubmitAction({ type: 'Pass' });
-    setSelectedIds([]);
+    setHistory([]);
     setStatusMessage(null);
   }, [canPass, onSubmitAction]);
 
   const handleClearSelection = useCallback(() => {
-    setSelectedIds([]);
-    setStatusMessage(null);
-  }, []);
+    if (canSelect && selectedIds.length) remember({ ids: [] });
+  }, [canSelect, selectedIds.length, remember]);
 
   const handleCycleSort = useCallback(() => {
     setSortMode((prev) => (prev === 'rank' ? 'suit' : 'rank'));
@@ -383,7 +379,7 @@ export const TableArena: React.FC<TableArenaProps> = ({
 
   // Arena keyboard shortcuts (disabled when Settings or Probe is open)
   useEffect(() => {
-    if (!isActiveTab || probeActive || settingsOpen) return;
+    if (!canSelect) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target;
@@ -416,9 +412,7 @@ export const TableArena: React.FC<TableArenaProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
-    isActiveTab,
-    probeActive,
-    settingsOpen,
+    canSelect,
     handlePlaySelected,
     handlePass,
     handleClearSelection,
@@ -572,6 +566,7 @@ export const TableArena: React.FC<TableArenaProps> = ({
         >
           <div
             ref={handContainerRef}
+            inert={!canSelect}
             className={`human-hand ${
               mobileHandLayout === 'rows'
                 ? 'human-hand--rows'
@@ -633,31 +628,38 @@ export const TableArena: React.FC<TableArenaProps> = ({
               <button
                 type="button"
                 className="btn-link"
+                disabled={!!snapshot && !canSelect}
                 onClick={handleCycleSort}
               >
-                Xếp bài ({sortMode === 'rank' ? 'Giá trị' : 'Chất'})
+                {selectedIds.length ? 'Xếp' : `Xếp bài (${sortMode === 'rank' ? 'Giá trị' : 'Chất'})`}
                 <span className="kbd-hint">S</span>
               </button>
-
-              {selectedIds.length > 0 ? (
+              {canSelect && selectedIds.length > 0 && (
                 <>
-                  <span className="meta-dot" aria-hidden="true">·</span>
                   <span className="selection-readout">
-                    {selectedIds.length} lá
-                    {selectedCombo
-                      ? ` · ${formatComboKindVi(selectedCombo.kind)}`
-                      : ''}
+                    {selectedCombo ? formatComboKindVi(selectedCombo.kind) : `${selectedIds.length} lá`}
                   </span>
-                  <span className="meta-dot" aria-hidden="true">·</span>
-                  <button
-                    type="button"
-                    className="btn-link"
-                    onClick={handleClearSelection}
-                  >
+                  {choices.length > 1 && (
+                    <button type="button" className="btn-link" onClick={() => {
+                      const next = choices[(choiceIndex + 1) % choices.length]!;
+                      remember({ ids: next.cards, anchor: current?.anchor });
+                    }}>
+                      Đổi {choiceIndex + 1}/{choices.length}
+                    </button>
+                  )}
+                  <button type="button" className="btn-link" onClick={handleClearSelection}>
                     Bỏ chọn
                   </button>
                 </>
-              ) : null}
+              )}
+              {canSelect && history.length > 0 && (
+                <button type="button" className="btn-link" onClick={() => {
+                  setHistory(prev => prev.slice(0, -1));
+                  setStatusMessage(null);
+                }}>
+                  Hoàn tác
+                </button>
+              )}
 
               {statusMessage ? (
                 <span className="selection-feedback" role="status">
@@ -691,7 +693,7 @@ export const TableArena: React.FC<TableArenaProps> = ({
                 className="btn btn--primary"
                 onClick={handlePlaySelected}
                 disabled={
-                  selectedIds.length === 0 || (!!snapshot && !isHumanTurn)
+                  !canSelect || !selectedCombo
                 }
               >
                 Đánh bài <span className="kbd-hint">Space</span>
