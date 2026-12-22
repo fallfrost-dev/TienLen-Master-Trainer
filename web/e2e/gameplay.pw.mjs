@@ -171,7 +171,7 @@ test('Intensive probe follows all actions and releases the human hand after an a
   await page.addInitScript(() => {
     // This exact seeded pass sequence belongs to the count-cards rules.
     localStorage.tienlen_master_preferences_v1 = JSON.stringify({
-      cadence:'Intensive',playbackMs:500,ruleConfig:{gameMode:'DemLa'},
+      exactRecall:true,cadence:'Intensive',playbackMs:500,ruleConfig:{gameMode:'DemLa'},
     });
   });
   await open(page, 16);
@@ -186,8 +186,12 @@ test('Intensive probe follows all actions and releases the human hand after an a
   expect(actions.map(t => t.actor)).toEqual(['1','2','3','0','1','2','3','0','1','2','3']);
   expect(turns.at(-1).time - actions.at(-1).time).toBeGreaterThanOrEqual(500);
   await expect(pass).toBeDisabled();
-  await page.locator('.probe-choice').first().tap();
-  await page.getByText('Xác nhận',{exact:true}).tap();
+  const confirm = page.getByText('Xác nhận',{exact:true});
+  await expect(page.locator('#probe-modal-title')).toContainText('Xếp lại đúng thứ tự');
+  const steps = page.getByRole('group',{name:'Các nước đi trong vòng'}).getByRole('button');
+  for (const step of await steps.all()) await step.tap();
+  await expect(confirm).toBeEnabled();
+  await confirm.tap();
   await expect(page.locator('.probe-dialog[open]')).toHaveCount(0);
   await expect(pass).toBeEnabled();
 });
@@ -328,7 +332,7 @@ test('repeat plays, a six-card cut, passes, flip, then a clean new trick', async
   expect(fresh.some(id=>ids.includes(id))).toBe(false);
 });
 
-test('ranked game continues to third, asks late questions and keeps placements after reload', async ({page}) => {
+test('ranked game continues to third, asks strategic questions and keeps placements after reload', async ({page}) => {
   test.setTimeout(145000);
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.addInitScript(() => {
@@ -374,7 +378,9 @@ test('ranked game continues to third, asks late questions and keeps placements a
   await expect(result.locator('li')).toHaveCount(4);
   const order = await result.locator('strong').allTextContents();
   expect(order.slice().sort()).toEqual(['An','Bạn','Chương','Đan']);
-  expect(prompts.some(t=>/Ai đã về|Hai người nào/.test(t))).toBe(true);
+  expect(prompts.length).toBeGreaterThan(0);
+  expect(prompts.length).toBeLessThanOrEqual(2);
+  expect(prompts.every(t=>/tổng cộng|đang cầm|Nếu mở vòng/.test(t))).toBe(true);
   await page.waitForFunction(()=>localStorage.tienlen_master_match_history_v1);
   const events = await page.evaluate(()=>JSON.parse(localStorage.tienlen_master_match_history_v1)[0].report.eventHistory);
   const shown = await page.evaluate(()=>window.turns.filter(t=>t.actor!==undefined).map(t=>Number(t.actor)));
@@ -404,6 +410,10 @@ test('existing count-cards choice survives upgrade and the opening selector save
 test('unseen suits require an explicit choice including no cards left', async ({page}) => {
   await page.goto('./');
   await page.locator('[aria-label="Cấu hình"]').tap();
+  const exact = page.getByRole('checkbox',{name:'Ghi nhớ chính xác 52 lá'});
+  await expect(exact).not.toBeChecked();
+  await expect(page.getByText('Đếm bài chiến thuật',{exact:true})).toBeVisible();
+  await exact.check();
   await page.getByText('Xem thử',{exact:true}).tap();
   const dialog = page.locator('.probe-dialog[open]');
   const none = dialog.getByText('Không còn lá nào',{exact:true});

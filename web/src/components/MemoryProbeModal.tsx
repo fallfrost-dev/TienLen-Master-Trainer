@@ -45,6 +45,12 @@ export interface MemoryProbeModalProps {
 
 function buildQuestionPrompt(payload: ProbePayload): string {
   switch (payload.type) {
+    case 'CanBeat':
+      return 'Nếu mở vòng bằng ' + formatComboLabel(payload.target) +
+        ', một đối thủ có thể chặn hoặc chặt được không?';
+    case 'PairOdds':
+      return 'Nếu chia ngẫu nhiên bài chưa thấy theo số lá còn lại của từng đối thủ, xác suất ít nhất một người có từ hai lá ' +
+        RANK_LABELS[payload.rank] + ' trở lên có vượt 50% không?';
     case 'FinishPlace':
       return payload.placement === 1 ? 'Ai đã về nhất trong ván này?' : 'Ai đã về nhì trong ván này?';
     case 'RemainingPlayers':
@@ -57,7 +63,7 @@ function buildQuestionPrompt(payload: ProbePayload): string {
     }
     case 'UnseenRankCount': {
       const rankStr = RANK_LABELS[payload.rank] ?? '?';
-      return `Còn bao nhiêu lá ${rankStr} chưa xuất hiện ngoài tay bài của bạn?`;
+      return `Các đối thủ còn tổng cộng bao nhiêu lá ${rankStr}?`;
     }
     case 'OpponentCardCount':
       return `Đối thủ ${TABLE_SEATS[payload.seat].name} hiện đang cầm bao nhiêu lá bài?`;
@@ -220,6 +226,8 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
       case 'FinishPlace':
       case 'OwnerAttribution':
         return selectedSeat !== null ? { type: 'Seat', seat: selectedSeat } : null;
+      case 'CanBeat':
+      case 'PairOdds':
       case 'DeadCardQuad':
       case 'DeadCardStraight':
       case 'DeadCardConsecutivePairs':
@@ -456,6 +464,8 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
           </div>
         );
 
+      case 'CanBeat':
+      case 'PairOdds':
       case 'DeadCardQuad':
       case 'DeadCardStraight':
       case 'DeadCardConsecutivePairs':
@@ -468,7 +478,7 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
               disabled={submitted}
               onClick={() => setBoolVal(true)}
             >
-              Có thể còn (Chưa chết)
+              {p.type === 'PairOdds' ? 'Trên 50%' : 'Có thể'}
             </button>
             <button
               type="button"
@@ -477,7 +487,7 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
               disabled={submitted}
               onClick={() => setBoolVal(false)}
             >
-              Không thể (Đã chết)
+              {p.type === 'PairOdds' ? 'Từ 50% trở xuống' : 'Không thể'}
             </button>
           </div>
         );
@@ -670,7 +680,10 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
         <div className="probe-dialog__body">
           <div className="probe-dialog__header">
             <span className="probe-eyebrow">
-              Cấp {memoryLevel} · Kiểm tra trí nhớ
+              Cấp {memoryLevel} · {probe.payload.type === 'PairOdds' ? 'Xác suất'
+                : ['CanBeat', 'DeadCardQuad', 'DeadCardConsecutivePairs'].includes(probe.payload.type)
+                  ? 'Khả năng' : ['UnseenRankCount', 'OpponentCardCount'].includes(probe.payload.type)
+                    ? 'Đếm chính xác' : 'Kiểm tra trí nhớ'}
               {strictBlindProbeHand ? ' · Mù tay bài' : ''}
             </span>
 
@@ -694,6 +707,8 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
             {promptText}
           </h2>
 
+          {['CanBeat', 'DeadCardQuad', 'DeadCardConsecutivePairs'].includes(probe.payload.type) &&
+            <p className="setting-hint">Xét bài chưa thấy và sức chứa từng tay. “Có thể” nghĩa là chưa loại trừ được.</p>}
           {renderInputControls()}
 
           {assistanceMode === 'DrillFocused' && immediateFeedback ? (

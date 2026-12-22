@@ -7,12 +7,14 @@ import {
   MEMORY_ERROR_ORDER,
   MemoryErrorKind,
   PlayerId,
+  ProbeInstance,
   Rank,
   Suit,
   TABLE_SEATS,
 } from '../types/protocol.ts';
 import {
   formatCardLabel,
+  formatComboLabel,
   makeCardId,
   maskHasCard,
   maskToCards,
@@ -36,6 +38,23 @@ const ERROR_LABELS: Record<MemoryErrorKind, { vi: string; en: string }> = {
   PhantomCardRecall: { vi: 'Ảo giác lá còn/đã ra', en: 'PhantomRecall' },
   PassInferenceBlindness: { vi: 'Bỏ sót tín hiệu Pass', en: 'PassBlindness' },
 };
+
+function recallResult({payload: p, expected: a, kind}: ProbeInstance): string {
+  if (a?.type === 'Count') {
+    if (p.type === 'UnseenRankCount') return RANK_LABELS[p.rank] + ' ngoài tay bạn · ' + a.count + ' lá';
+    if (p.type === 'OpponentCardCount') return TABLE_SEATS[p.seat].name + ' còn ' + a.count + ' lá';
+  }
+  if (a?.type === 'Bool') {
+    const possibility = a.value ? 'Có thể' : 'Không thể';
+    if (p.type === 'CanBeat') return possibility + ' chặn hoặc chặt ' + formatComboLabel(p.target);
+    if (p.type === 'PairOdds') return 'Đôi ' + RANK_LABELS[p.rank] + ' khi chia ngẫu nhiên · ' +
+      (a.value ? 'Trên 50%' : 'Từ 50% trở xuống');
+    if (p.type === 'DeadCardQuad') return possibility + ' còn tứ quý ' + RANK_LABELS[p.rank];
+    if (p.type === 'DeadCardConsecutivePairs') return possibility + ' còn ' + p.numPairs +
+      ' đôi thông từ ' + RANK_LABELS[p.startRank];
+  }
+  return kind;
+}
 
 const SUIT_ORDER: Suit[] = [0, 1, 2, 3];
 
@@ -590,7 +609,7 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
 
         <section className="editorial-section" aria-label="Nhật ký từng Probe">
           <div className="editorial-header-row">
-            <h2 className="editorial-heading">Chi tiết từng Probe</h2>
+            <h2 className="editorial-heading">Đáp án từng câu</h2>
             <span className="editorial-meta mono">
               {activeReport.probeAudits.length} lượt
             </span>
@@ -606,9 +625,9 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
                     aria-hidden="true"
                   />
                   <span className="mono">
-                    {audit.primaryError ?? 'VERIFIED'}
+                    {audit.accuracyRatio === 1 ? 'Đúng' : audit.accuracyRatio > 0 ? 'Đúng một phần' : 'Sai'}
                   </span>
-                  <span className="editorial-meta">{audit.probe.kind}</span>
+                  <span className="editorial-meta">{recallResult(audit.probe)}</span>
                 </div>
                 <span className="editorial-meta mono">
                   {audit.responseLatencyMs}ms ·{' '}

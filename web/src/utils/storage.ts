@@ -27,6 +27,7 @@ export interface AppPreferences {
   effects: Effects;
   memoryLevel: MemoryLevel;
   assistanceMode: AssistanceMode;
+  exactRecall?: boolean;
   cadence: ProbeCadence;
   timerPolicy: TimerPolicy;
   strictBlindProbeHand: boolean;
@@ -68,6 +69,7 @@ export function getDefaultPreferences(): AppPreferences {
   return {
     memoryLevel: 2,
     assistanceMode: 'CombatStandard',
+    exactRecall: false,
     cadence: 'Standard',
     timerPolicy: { type: 'StrictTimed', autoSubmitOnExpire: true },
     strictBlindProbeHand: false,
@@ -288,6 +290,7 @@ export function sanitizePreferences(raw: unknown): AppPreferences {
   };
 
   return {
+    exactRecall: r.exactRecall === true,
     memoryLevel: lvl,
     assistanceMode,
     cadence,

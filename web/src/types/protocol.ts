@@ -215,8 +215,8 @@ export interface LevelFocusSpec {
 export const LEVEL_FOCUS_SPECS: Record<MemoryLevel, LevelFocusSpec> = {
   1: {
     level: 1,
-    title: 'L1 · Pigs & Bombs',
-    subtitle: '4 lá Heo (♠♣♦♥), Tứ quý / Đôi thông đã ra & số bài còn lại',
+    title: 'L1 · Đếm heo',
+    subtitle: 'Theo dõi heo còn ngoài tay và số lá từng đối thủ.',
     presenceMask: TWOS_MASK,
     exactSuitMask: TWOS_MASK,
     ownerAttributionMask: 0,
@@ -227,8 +227,8 @@ export const LEVEL_FOCUS_SPECS: Record<MemoryLevel, LevelFocusSpec> = {
   },
   2: {
     level: 2,
-    title: 'L2 · High Tier (Q..2)',
-    subtitle: '16 lá Q, K, A, 2 + chất chính xác + ai đánh lá bài cao',
+    title: 'L2 · Bài lớn',
+    subtitle: 'Đếm Q, K, A, heo và xét khả năng chặn lá lẻ.',
     presenceMask: HIGH_TIER_MASK,
     exactSuitMask: HIGH_TIER_MASK,
     ownerAttributionMask: HIGH_TIER_MASK,
@@ -239,8 +239,8 @@ export const LEVEL_FOCUS_SPECS: Record<MemoryLevel, LevelFocusSpec> = {
   },
   3: {
     level: 3,
-    title: 'L3 · Mid-High & Inference',
-    subtitle: '28 lá 9..2 + suy luận lá chết (Sảnh/Hàng) + tín hiệu Pass',
+    title: 'L3 · Đôi và sám',
+    subtitle: 'Theo dõi từ 9 đến heo, xét đôi và sám còn bị chặn.',
     presenceMask: MID_HIGH_MASK,
     exactSuitMask: JACK_TO_TWO_MASK,
     ownerAttributionMask: JACK_TO_TWO_MASK,
@@ -251,8 +251,8 @@ export const LEVEL_FOCUS_SPECS: Record<MemoryLevel, LevelFocusSpec> = {
   },
   4: {
     level: 4,
-    title: 'L4 · Full 52 Presence',
-    subtitle: 'Toàn bộ 52 lá (3..2) chính xác chất + suy luận loại trừ toàn bộ',
+    title: 'L4 · Sảnh và hàng',
+    subtitle: 'Xét sảnh, tứ quý, ba và bốn đôi thông còn khả thi.',
     presenceMask: FULL_DECK_MASK,
     exactSuitMask: FULL_DECK_MASK,
     ownerAttributionMask: JACK_TO_TWO_MASK,
@@ -263,8 +263,8 @@ export const LEVEL_FOCUS_SPECS: Record<MemoryLevel, LevelFocusSpec> = {
   },
   5: {
     level: 5,
-    title: 'L5 · Grandmaster 52',
-    subtitle: '52/52 lá + ai đánh từng lá + tái dựng chính xác thứ tự vòng đánh',
+    title: 'L5 · Ước lượng rủi ro',
+    subtitle: 'Thêm xác suất có đôi khi chia ngẫu nhiên các lá chưa thấy.',
     presenceMask: FULL_DECK_MASK,
     exactSuitMask: FULL_DECK_MASK,
     ownerAttributionMask: FULL_DECK_MASK,
@@ -372,6 +372,8 @@ export type TrickStep =
 
 export type ProbePayload =
   | { type: 'FinishPlace'; placement: 1 | 2 }
+  | { type: 'CanBeat'; target: Combo }
+  | { type: 'PairOdds'; rank: Rank }
   | { type: 'RemainingPlayers' }
   | { type: 'MissingSuit'; rank: Rank; polarity: QueryPolarity }
   | { type: 'UnseenRankCount'; rank: Rank }
@@ -673,6 +675,7 @@ export type TableWorkerRequest =
       ruleConfig: RuleConfig;
       memoryLevel: MemoryLevel;
       assistanceMode: AssistanceMode;
+      exactRecall?: boolean;
       cadence: ProbeCadence;
       timerPolicy: TimerPolicy;
       drillArchetype?: DrillArchetype;

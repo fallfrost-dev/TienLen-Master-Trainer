@@ -90,7 +90,9 @@ export const App: React.FC = () => {
   const [assistanceMode, setAssistanceMode] = useState<AssistanceMode>(
     initialPrefs.assistanceMode,
   );
+  const [exactRecall, setExactRecall] = useState(initialPrefs.exactRecall === true);
   const [cadence, setCadence] = useState<ProbeCadence>(initialPrefs.cadence);
+  const [roundLevel, setRoundLevel] = useState(initialPrefs.memoryLevel);
   const [roundTimer, setRoundTimer] = useState(initialPrefs.timerPolicy);
   const [timerPolicy, setTimerPolicy] = useState<TimerPolicy>(
     initialPrefs.timerPolicy,
@@ -145,6 +147,7 @@ export const App: React.FC = () => {
     () => ({
       memoryLevel,
       assistanceMode,
+      exactRecall,
       cadence,
       timerPolicy,
       strictBlindProbeHand,
@@ -160,6 +163,7 @@ export const App: React.FC = () => {
     [
       memoryLevel,
       assistanceMode,
+      exactRecall,
       cadence,
       timerPolicy,
       strictBlindProbeHand,
@@ -190,6 +194,7 @@ export const App: React.FC = () => {
       if (!hadLocalPrefs && recovered) {
         setMemoryLevel(recovered.preferences.memoryLevel);
         setAssistanceMode(recovered.preferences.assistanceMode);
+        setExactRecall(recovered.preferences.exactRecall === true);
         setCadence(recovered.preferences.cadence);
         setTimerPolicy(recovered.preferences.timerPolicy);
         setStrictBlindProbeHand(recovered.preferences.strictBlindProbeHand);
@@ -292,11 +297,13 @@ export const App: React.FC = () => {
       setPreviewProbe(null);
       setPreviewAck(null);
       cue('deal');
+      setRoundLevel(exactRecall ? 5 : memoryLevel);
       setRoundTimer(timerPolicy);
       engine.startRound({
         seed,
         ruleConfig,
-        memoryLevel,
+        exactRecall,
+        memoryLevel: exactRecall ? 5 : memoryLevel,
         assistanceMode: drillArchetype ? 'DrillFocused' : assistanceMode,
         cadence,
         timerPolicy,
@@ -311,6 +318,7 @@ export const App: React.FC = () => {
       ruleConfig,
       memoryLevel,
       assistanceMode,
+      exactRecall,
       cadence,
       timerPolicy,
       profile,
@@ -350,6 +358,7 @@ export const App: React.FC = () => {
     setProfile(parsed.data.profile);
     setMemoryLevel(parsed.data.preferences.memoryLevel);
     setAssistanceMode(parsed.data.preferences.assistanceMode);
+    setExactRecall(parsed.data.preferences.exactRecall === true);
     setCadence(parsed.data.preferences.cadence);
     setTimerPolicy(parsed.data.preferences.timerPolicy);
     setStrictBlindProbeHand(parsed.data.preferences.strictBlindProbeHand);
@@ -372,6 +381,7 @@ export const App: React.FC = () => {
     setProfile(next.profile);
     setMemoryLevel(next.preferences.memoryLevel);
     setAssistanceMode(next.preferences.assistanceMode);
+    setExactRecall(next.preferences.exactRecall === true);
     setCadence(next.preferences.cadence);
     setTimerPolicy(next.preferences.timerPolicy);
     setStrictBlindProbeHand(next.preferences.strictBlindProbeHand);
@@ -499,7 +509,7 @@ export const App: React.FC = () => {
             inputLocked={engine.inputLocked}
             playback={engine.playback}
             snapshot={engine.snapshot}
-            memoryLevel={memoryLevel}
+            memoryLevel={engine.snapshot ? roundLevel : exactRecall ? 5 : memoryLevel}
             assistanceMode={effectiveAssistanceMode}
             hudContract={hudContract}
             probeActive={activeProbe !== null}
@@ -557,7 +567,7 @@ export const App: React.FC = () => {
             benchmarkRunning={engine.benchmarkRunning}
             benchmarkReport={engine.benchmarkReport}
             onOpenSettings={() => setSettingsOpen(true)}
-            onChangeMemoryLevel={setMemoryLevel}
+            onChangeMemoryLevel={level => { setExactRecall(false); setMemoryLevel(level); }}
             onChangeAssistanceMode={setAssistanceMode}
             onChangeCadence={setCadence}
             onChangeTimerPolicy={setTimerPolicy}
@@ -588,6 +598,8 @@ export const App: React.FC = () => {
         onClose={() => setSettingsOpen(false)}
         memoryLevel={memoryLevel}
         assistanceMode={assistanceMode}
+        exactRecall={exactRecall}
+        onChangeExactRecall={setExactRecall}
         cadence={cadence}
         timerPolicy={timerPolicy}
         strictBlindProbeHand={strictBlindProbeHand}
@@ -615,7 +627,10 @@ export const App: React.FC = () => {
         onChangeBatterySaver={setBatterySaver}
         onPreviewSampleProbe={() => {
           setPreviewAck(null);
-          setPreviewProbe({ ...SAMPLE_PROBE_PREVIEW });
+          setPreviewProbe(exactRecall ? { ...SAMPLE_PROBE_PREVIEW } : {
+            ...SAMPLE_PROBE_PREVIEW, kind: 'UnseenCountRecall',
+            payload: { type: 'UnseenRankCount', rank: 12 }, timeoutMs: 5000,
+          });
           setActiveTab('arena');
         }}
         onApplyPwaUpdate={() => applyUpdateRef.current()}
@@ -629,7 +644,7 @@ export const App: React.FC = () => {
 
       <MemoryProbeModal
         probe={activeProbe}
-        memoryLevel={memoryLevel}
+        memoryLevel={engine.activeProbe ? roundLevel : exactRecall ? 5 : memoryLevel}
         assistanceMode={effectiveAssistanceMode}
         timerPolicy={engine.activeProbe ? roundTimer : timerPolicy}
         strictBlindProbeHand={hudContract.strictBlindProbeHand}

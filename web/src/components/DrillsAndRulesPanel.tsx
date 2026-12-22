@@ -60,7 +60,7 @@ const DRILL_INFO: Record<
   PigWarfare: {
     title: 'Pig Warfare (Quên Heo)',
     targetError: 'MissedPig',
-    description: 'Chia đều 4 Heo cùng hàng cắt, ép nhớ chính xác chất 2♠♣♦♥.',
+    description: 'Đếm heo ngoài tay và cân nhắc nguy cơ bị chặt.',
   },
   SuitMirrorClash: {
     title: 'Suit Mirror Clash (Nhầm chất)',
@@ -70,7 +70,7 @@ const DRILL_INFO: Record<
   OwnerCrossfire: {
     title: 'Owner Crossfire (Nhầm người đánh)',
     targetError: 'OwnerAttributionError',
-    description: 'Phân bổ bài cao J..2 vào đúng ghế đối thủ hay bị nhớ nhầm.',
+    description: 'Bật Ghi nhớ chính xác 52 lá để luyện nhớ ai đã đánh bài cao.',
   },
   MidRankStraightStorm: {
     title: 'Mid-Rank Straight Storm',
@@ -85,7 +85,7 @@ const DRILL_INFO: Record<
   EnduranceSequence: {
     title: 'Endurance Sequence (L5)',
     targetError: 'OrderSequenceError',
-    description: 'Ván dài 8+ vòng với mật độ Probe dày, rèn thứ tự Late-game.',
+    description: 'Bật Ghi nhớ chính xác 52 lá để luyện thứ tự đánh trong ván dài.',
   },
 };
 
@@ -147,7 +147,7 @@ export const DrillsAndRulesPanel: React.FC<DrillsAndRulesPanelProps> = ({
           <div>
             <h2 className="editorial-heading">Luyện trí nhớ</h2>
             <p className="setting-hint" style={{ marginTop: 4 }}>
-              Master AI luôn giữ nguyên 100% sức mạnh ở mọi cấp độ.
+              Chọn một cấp để luyện đếm bài chiến thuật. Master AI giữ nguyên sức mạnh.
             </p>
           </div>
 

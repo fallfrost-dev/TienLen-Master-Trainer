@@ -108,6 +108,29 @@ describe('Minimalist UI Workspaces & Accessibility Tests', () => {
     expect(submitBtn).toBeDisabled();
   });
 
+  it('separates a possible counter from a probability judgment', () => {
+    const probe: ProbeInstance = {
+      probeId: 97, kind: 'DeadCardInference', firedAtEventSeq: 31,
+      lastRelevantEventSeq: 29, playedCardsAtFire: 20, window: 'TrickBoundary',
+      payload: { type: 'CanBeat', target: {kind: {type: 'Pair'}, mask: 3, highCard: 1} },
+      timeoutMs: 9000,
+    };
+    const onSubmit = vi.fn();
+    const modal = (p: ProbeInstance) => <MemoryProbeModal probe={p} memoryLevel={5}
+      assistanceMode="CombatStandard" timerPolicy={{ type: 'UntimedPractice' }}
+      strictBlindProbeHand={false} onSubmit={onSubmit} />;
+    const view = render(modal(probe));
+    expect(screen.getByText(/Nếu mở vòng/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: 'Không thể'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Xác nhận'}));
+    expect(onSubmit).toHaveBeenCalledWith(97, {type: 'Bool', value: false}, expect.any(Number), false);
+    view.rerender(modal({...probe, probeId: 98, payload: {type: 'PairOdds', rank: 11}}));
+    expect(screen.getByText(/chia ngẫu nhiên/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: 'Trên 50%'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Xác nhận'}));
+    expect(onSubmit).toHaveBeenCalledWith(98, {type: 'Bool', value: true}, expect.any(Number), false);
+  });
+
   it('submits zero only when the player explicitly chooses no suits left', () => {
     const probe: ProbeInstance = {
       probeId: 78, kind: 'MissingSuitRecall', firedAtEventSeq: 50,
@@ -244,7 +267,7 @@ describe('Minimalist UI Workspaces & Accessibility Tests', () => {
     expect(
       screen.getByText(/Master AI: 100% Locked \(Zero Nerf\)/i),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /L5 · Grandmaster 52/i }));
+    fireEvent.click(screen.getByRole('button', { name: /L5 · Ước lượng rủi ro/i }));
     expect(onChangeLevel).toHaveBeenCalledWith(5);
   });
 

@@ -20,6 +20,8 @@ export interface SettingsSheetProps {
   onClose: () => void;
   memoryLevel: MemoryLevel;
   assistanceMode: AssistanceMode;
+  exactRecall?: boolean;
+  onChangeExactRecall?: (value: boolean) => void;
   cadence: ProbeCadence;
   timerPolicy: TimerPolicy;
   strictBlindProbeHand: boolean;
@@ -64,6 +66,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onClose,
   memoryLevel,
   assistanceMode,
+  exactRecall, onChangeExactRecall,
   cadence,
   timerPolicy,
   strictBlindProbeHand,
@@ -235,7 +238,15 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
             <h3 className="editorial-heading">Luyện trí nhớ</h3>
 
             <div className="setting-block">
-              <span className="setting-label">Cấp độ ghi nhớ</span>
+              <label className="setting-row setting-row--switch">
+                <span className="setting-label">Ghi nhớ chính xác 52 lá</span>
+                <input type="checkbox" className="ios-switch" checked={!!exactRecall}
+                  onChange={e => onChangeExactRecall?.(e.target.checked)} />
+              </label>
+              {exactRecall ? <p className="setting-hint">
+                Bài tập riêng cấp 5, gồm chất, người đánh và thứ tự đánh. Tắt để trở lại đếm bài chiến thuật.
+              </p> : <>
+              <span className="setting-label">Đếm bài chiến thuật</span>
               <div className="segmented-control" role="group" aria-label="Chọn cấp độ trí nhớ">
                 {([1, 2, 3, 4, 5] as MemoryLevel[]).map((lvl) => (
                   <button
@@ -253,6 +264,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 {LEVEL_FOCUS_SPECS[memoryLevel].title} —{' '}
                 {LEVEL_FOCUS_SPECS[memoryLevel].subtitle}
               </p>
+              </>}
             </div>
 
             <div className="setting-block">
@@ -279,7 +291,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
             </div>
 
             <div className="setting-row">
-              <span className="setting-label">Tần suất hỏi</span>
+              <span className="setting-label">{exactRecall ? 'Tần suất hỏi' : 'Tối đa mỗi ván'}</span>
               <div className="segmented-control segmented-control--inline" role="group" aria-label="Tần suất hỏi">
                 {(['Light', 'Standard', 'Intensive'] as ProbeCadence[]).map(
                   (c) => (
@@ -290,7 +302,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       aria-pressed={cadence === c}
                       onClick={() => onChangeCadence(c)}
                     >
-                      {c}
+                      {exactRecall ? c : ({Light: "Nhẹ · 1", Standard: "Vừa · 2", Intensive: "Dày · 4"})[c]}
                     </button>
                   ),
                 )}
@@ -482,7 +494,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
             <p className="setting-hint">
               {ruleConfig.gameMode === 'NhatNhiBaBet'
-                ? 'Chơi đến khi có người về ba. Cuối ván có thể thêm ' +
+                ? !exactRecall ? 'Chơi đến khi có người về ba.' : 'Chơi đến khi có người về ba. Cuối ván có thể thêm ' +
                   (cadence === 'Light' ? '1 câu' : 'tối đa 2 câu') + ' về thứ tự về và người còn bài.'
                 : 'Ván kết thúc khi người đầu tiên hết bài.'}
             </p>
