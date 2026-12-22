@@ -20,6 +20,7 @@ pub enum ReasonCode {
     LowerExpectedScore,
 }
 
+#[derive(Clone)]
 pub struct Assessment {
     pub best: Action,
     pub loss: f32,
@@ -113,6 +114,10 @@ pub fn assess(view: &AiView, played: Action, belief: &BeliefModel, deep: bool) -
         bomb_prob: 0.,
         deep,
     };
+    // No alternative needs comparison in the preliminary scan.
+    if !deep && candidate == played {
+        return a;
+    }
     let mut rng = Xoshiro256PlusPlus::from_seed(hash_ai_view(view) ^ 0xE771);
     let mut moves = MoveList::new();
     let n = if deep { 384 } else { 64 };

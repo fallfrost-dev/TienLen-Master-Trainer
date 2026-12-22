@@ -8,6 +8,7 @@ pub(super) struct TurnSnapshot {
     game: GameState,
     belief: BeliefModel,
     action: Action,
+    fast: Option<tienlen_ai::review::Assessment>,
 }
 
 impl TurnSnapshot {
@@ -18,6 +19,7 @@ impl TurnSnapshot {
             game: game.clone(),
             belief: BeliefModel::from_view(&view, &params, true),
             action,
+            fast: None,
         }
     }
     fn restore(&self, seed: u32) -> Result<GameState, String> {
@@ -32,9 +34,27 @@ impl TurnSnapshot {
     }
 }
 
+// Warm the preliminary scan after posting a human move. This exports no
+// recommendations until the terminal guard in analyze_game has passed.
+#[no_mangle]
+pub extern "C" fn scan_latest(id: u32) {
+    let mut sessions = SESSIONS.lock().unwrap();
+    if let Some(t) = sessions.get_mut(&id).and_then(|s| s.turns.last_mut()) {
+        if t.fast.is_none() {
+            let view = t.game.ai_view(t.game.current_turn());
+            t.fast = Some(assess(&view, t.action, &t.belief, false));
+        }
+    }
+}
+
 fn analyze(turns: &[TurnSnapshot]) -> String {
-    let scan = |i: usize, deep| {
+    let scan = |i: usize, deep: bool| {
         let t = &turns[i];
+        if !deep {
+            if let Some(fast) = &t.fast {
+                return fast.clone();
+            }
+        }
         let view = t.game.ai_view(t.game.current_turn());
         assess(&view, t.action, &t.belief, deep)
     };
