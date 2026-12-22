@@ -11,6 +11,7 @@ pub mod decomp;
 pub mod endgame;
 pub mod ismcts;
 pub mod params;
+pub mod review;
 pub mod sim;
 mod threat;
 

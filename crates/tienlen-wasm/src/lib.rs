@@ -1,4 +1,6 @@
 pub mod json;
+mod review;
+pub use review::{analyze_game, table_replay};
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -25,6 +27,8 @@ static SESSIONS: Mutex<BTreeMap<u32, TableSession>> = Mutex::new(BTreeMap::new()
 static NEXT_SESSION_ID: Mutex<u32> = Mutex::new(1);
 
 struct TableSession {
+    turns: Vec<review::TurnSnapshot>,
+    arena: bool,
     game: GameState,
     memory: MemoryEngine,
     human_seat: PlayerId,
@@ -217,6 +221,10 @@ pub extern "C" fn table_create_session(ptr: *const u8, len: usize) -> *const u8 
         let mut memory = MemoryEngine::new(mem_cfg, human_seat, init_hand)
             .map_err(|e| format!("{e:?}"))?;
 
+        memory.scheduler.tactical_errors = std::array::from_fn(|i| {
+            json.get("tacticalErrors").and_then(Json::as_arr).and_then(|a| a.get(i))
+                .and_then(Json::as_u64).unwrap_or(0).min(u32::MAX as u64) as u32
+        });
         if let Some(history) = json.get("tacticalBalance").and_then(Json::as_arr) {
             for answer in history.iter().filter_map(Json::as_bool) {
                 memory.scheduler.information_gain.record(answer);
@@ -228,6 +236,8 @@ pub extern "C" fn table_create_session(ptr: *const u8, len: usize) -> *const u8 
         drop(next_id_guard);
 
         let mut session = TableSession {
+            turns: Vec::new(),
+            arena: json.get("arena").and_then(Json::as_bool).unwrap_or(false),
             game,
             memory,
             human_seat,
@@ -254,7 +264,10 @@ pub extern "C" fn table_create_session(ptr: *const u8, len: usize) -> *const u8 
         encode_human_snapshot(&mut out, &session);
         out.push('}');
 
-        SESSIONS.lock().unwrap().insert(session_id, session);
+        // A worker owns one round plus its latest branch.
+        let mut sessions = SESSIONS.lock().unwrap();
+        sessions.clear();
+        sessions.insert(session_id, session);
         Ok(out)
     })();
 
@@ -306,21 +319,29 @@ pub extern "C" fn table_apply_action(session_id: u32, ptr: *const u8, len: usize
             }
         }
 
+        let snapshot = (session.game.current_turn() == session.human_seat)
+            .then(|| review::TurnSnapshot::capture(&session.game, action));
         session
             .game
             .step(action)
             .map_err(|e| format!("illegal move: {e:?}"))?;
 
+        if let Some(turn) = snapshot {
+            session.turns.push(turn);
+        }
         let hv = session.game.ai_view(session.human_seat);
-        let probe_dec = session.memory.step(
-            &LiveMemoryInput {
+        let input = LiveMemoryInput {
                 human_seat: session.human_seat,
                 my_hand: hv.my_hand,
                 public: &hv.public,
                 now_ms,
-            },
-            session.user_profile.as_ref(),
-        );
+            };
+        let probe_dec = if session.arena {
+            session.memory.ledger.sync(&input);
+            tienlen_memory::ProbeDecision::None
+        } else {
+            session.memory.step(&input, session.user_profile.as_ref())
+        };
 
         let mut triggered_probe: Option<ProbeInstance> = None;
         if let tienlen_memory::ProbeDecision::Trigger(p) = probe_dec {

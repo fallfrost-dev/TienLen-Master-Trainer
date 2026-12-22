@@ -919,7 +919,7 @@ fn rollout_to_end(
     sim.final_scores
 }
 
-fn pick_heuristic_rollout_move(
+pub(crate) fn pick_heuristic_rollout_move(
     sim: &SimState,
     actor: u8,
     slice: &[PackedMove],
