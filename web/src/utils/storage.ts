@@ -73,6 +73,7 @@ export function getDefaultPreferences(): AppPreferences {
     strictBlindProbeHand: false,
     ruleConfig: {
       ...DEFAULT_RULE_CONFIG,
+      gameMode: 'NhatNhiBaBet',
       penalties: { ...DEFAULT_PENALTY_TABLE },
     },
     effects: { ...DEFAULT_EFFECTS },

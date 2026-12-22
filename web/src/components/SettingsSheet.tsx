@@ -474,6 +474,12 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
               </div>
             </div>
 
+            <p className="setting-hint">
+              {ruleConfig.gameMode === 'NhatNhiBaBet'
+                ? 'Chơi đến khi có người về ba. Cuối ván có thể thêm ' +
+                  (cadence === 'Light' ? '1 câu' : 'tối đa 2 câu') + ' về thứ tự về và người còn bài.'
+                : 'Ván kết thúc khi người đầu tiên hết bài.'}
+            </p>
             <label className="setting-row setting-row--switch" htmlFor="cfg-3s">
               <span className="setting-label">Bắt buộc đánh 3♠ ván đầu</span>
               <input

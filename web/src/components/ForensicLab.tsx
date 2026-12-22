@@ -18,6 +18,7 @@ import {
   SUIT_SYMBOLS,
 } from '../utils/cards.ts';
 import { SAMPLE_FORENSIC_REPORT } from '../utils/sampleData.ts';
+import { finishOrder, places } from '../utils/placements.ts';
 import { StoredMatchRecord } from '../utils/storage.ts';
 
 export interface ForensicLabProps {
@@ -66,6 +67,8 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
     (showSample ? SAMPLE_FORENSIC_REPORT : null);
 
   const events = activeReport?.eventHistory ?? [];
+  const order = finishOrder(events);
+  const instant = events.find(event => event.type === 'ToiTrangWon');
   const [timelineStep, setTimelineStep] = useState<number>(events.length);
 
   useEffect(() => {
@@ -219,6 +222,20 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
           </button>
         </div>
       ) : null}
+
+      {order.length === 4 && (
+        <ol aria-label="Thứ hạng ván đấu" className="finish-order">
+          {order.map((seat, index) => (
+            <li key={seat} data-human={seat === 0}>
+              <span>{places[index]}</span>
+              <strong>{seat === 0 ? 'Bạn' : TABLE_SEATS[seat].name}</strong>
+            </li>
+          ))}
+        </ol>
+      )}
+      {instant && <p className="finish-place">
+        {instant.winner === 0 ? 'Bạn' : TABLE_SEATS[instant.winner].name} tới trắng
+      </p>}
 
       {/* Top Editorial Metrics Band (Divided by hairlines, zero card boxes) */}
       <section className="metric-band" aria-label="Tổng quan điểm trí nhớ">

@@ -5,6 +5,7 @@ import {
   CardId,
   CombatHudContract,
   HumanTableSnapshot,
+  GameMode,
   MemoryLevel,
   PlayerId,
   PublicEvent,
@@ -19,6 +20,7 @@ import {
   sortCardsAscending,
   sortCardsBySuitThenRank,
 } from '../utils/cards.ts';
+import { finishOrder, places } from '../utils/placements.ts';
 import { smartChoices } from '../utils/smartSelect.ts';
 import { SAMPLE_HUMAN_HAND_CARDS } from '../utils/sampleData.ts';
 import { MobileHandLayout } from '../utils/storage.ts';
@@ -51,6 +53,8 @@ export interface TableArenaProps extends TableMotion {
   trainingAidDimIllegal?: boolean;
   onChangeMobileHandLayout?: (layout: MobileHandLayout) => void;
   onToggleCombatMode?: (combat: boolean) => void;
+  gameMode?: GameMode;
+  onChangeGameMode?: (mode: GameMode) => void;
   onStartRound: () => void;
   onSubmitAction: (action: Action) => void;
   onPreviewSampleProbe?: () => void;
@@ -98,7 +102,7 @@ export const TableArena: React.FC<TableArenaProps> = ({
   lastProbeAck,
   mobileHandLayout = 'fan',
   trainingAidDimIllegal = false,
-  onStartRound,
+  gameMode, onChangeGameMode, onStartRound,
   onSubmitAction,
 }) => {
   type Selection = { ids: CardId[]; anchor?: CardId };
@@ -437,6 +441,10 @@ export const TableArena: React.FC<TableArenaProps> = ({
 
   const events = snapshot?.public.eventHistory ?? [];
   const trick = snapshot?.public.currentTrick;
+  const ranked = snapshot?.public.config.gameMode === 'NhatNhiBaBet';
+  const order = !ranked ? [] : !phase && snapshot?.public.phase === 'Terminal'
+    ? finishOrder(events) : snapshot?.public.finishedOrder ?? [];
+  const myPlace = probeActive ? undefined : places[order.indexOf(0)];
   // Only TrickWon closes the public prefix. Passes and cuts stay in the trick.
   const start = events.map(e => e.type).lastIndexOf('TrickWon') + 1;
   const plays = !phase && snapshot?.public.phase === 'Terminal' ? []
@@ -454,6 +462,7 @@ export const TableArena: React.FC<TableArenaProps> = ({
       snapshot.public.phase !== 'Terminal' &&
       snapshot.public.currentTurn === seat;
     const count = snapshot ? (snapshot.public.handCounts[seat] ?? 0) : 13;
+    const place = probeActive ? undefined : places[order.indexOf(seat)];
     const statusText = playback?.player === seat ? caption : snapshot
       ? !hudContract.showPassOrBombBadges && isCombatMode
         ? isTurn
@@ -485,7 +494,7 @@ export const TableArena: React.FC<TableArenaProps> = ({
           seatName={meta.name}
         />
 
-        <span className="seat-status">{statusText}</span>
+        <span className={place ? 'seat-status finish-place' : 'seat-status'}>{place ?? statusText}</span>
       </section>
     );
   };
@@ -573,7 +582,8 @@ export const TableArena: React.FC<TableArenaProps> = ({
             ) : snapshot ? (
               <div className="center-trick__empty">
                 <span className="felt-mark" aria-hidden="true">♠</span>
-                {phase === 'deal' ? 'Đang chia bài' : isHumanTurn ? 'Vòng mới — Đánh tự do' : 'Vòng mới'}
+                {!phase && snapshot.public.phase === 'Terminal' ? myPlace ? 'Bạn về ' + myPlace.toLowerCase() : 'Ván đã kết thúc'
+                  : phase === 'deal' ? 'Đang chia bài' : isHumanTurn ? 'Vòng mới — Đánh tự do' : 'Vòng mới'}
               </div>
             ) : (
               <div className="center-trick__start">
@@ -585,7 +595,13 @@ export const TableArena: React.FC<TableArenaProps> = ({
                     <PlayingCard cardId={44} />
                   </div>
                   <h1>Tiến Lên</h1>
-                  <span className="opening-level">Luyện trí nhớ · Cấp {memoryLevel}</span>
+                  <span className="opening-level">
+                    Cấp {memoryLevel} · <select aria-label="Thể thức ván mới" value={gameMode}
+                      onChange={e => onChangeGameMode?.(e.target.value as GameMode)}>
+                      <option value="NhatNhiBaBet">Nhất – Nhì – Ba – Bét</option>
+                      <option value="DemLa">Đếm lá</option>
+                    </select>
+                  </span>
                   <button
                     type="button"
                     className="btn btn--primary btn--start"
@@ -644,8 +660,8 @@ export const TableArena: React.FC<TableArenaProps> = ({
             onPointerCancel={handleHandPointerEnd}
           >
             {activeHandCards.length === 0 ? (
-              <span className="center-trick__empty" aria-hidden="true">
-                ·
+              <span className="center-trick__empty" aria-hidden={!myPlace}>
+                {myPlace ? 'Bạn về ' + myPlace.toLowerCase() : '·'}
               </span>
             ) : (
               activeHandCards.map((cid, idx) => {

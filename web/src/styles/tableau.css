@@ -339,3 +339,29 @@ dialog.probe-dialog { border-radius: 24px; box-shadow: 0 28px 60px #0007; }
   .trick-tile .playing-card[data-card-id] { --index-size: 12px; }
   .trick-tile .playing-card .playing-card__center { display: none; }
 }
+
+.opening-level select {
+  font: inherit;
+  color: var(--accent-brass);
+  background: transparent;
+  border: 0;
+  min-height: 40px;
+  cursor: pointer;
+}
+.opening-level option { background: var(--bg-canvas); }
+.finish-place, .finish-order [data-human=true] { color: var(--accent-brass); }
+.finish-order {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  list-style: none;
+  margin: 0;
+  padding: 8px 0;
+  text-align: center;
+  font-size: clamp(13px, 3.5vw, 17px);
+}
+.finish-order span { display: block; margin-bottom: 4px; font: 500 1.25em var(--font-display); }
+.finish-order strong { font-weight: 600; }
+@media (max-height: 520px) {
+  .opening-level select { min-height: 30px; }
+  .center-trick__start h1 { font-size: 28px; }
+}

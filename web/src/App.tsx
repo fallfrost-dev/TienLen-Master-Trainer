@@ -503,6 +503,8 @@ export const App: React.FC = () => {
             lastProbeAck={engine.lastProbeAck ?? previewAck}
             mobileHandLayout={mobileHandLayout}
             trainingAidDimIllegal={trainingAidDimIllegal}
+            gameMode={ruleConfig.gameMode}
+            onChangeGameMode={gameMode => setRuleConfig(prev => ({ ...prev, gameMode }))}
             onStartRound={() => handleStartRound()}
             onSubmitAction={engine.submitHumanAction}
           />
