@@ -41,10 +41,11 @@ test('Arena to analysis, exact and sampled branches, training',async({page})=>{
     throw Error('unfinished arena');
   }
   await finish();
+  await expect(review).toBeVisible();
   await expect(review).toContainText('ms',{timeout:12000});
   console.log((await review.innerText()).slice(0,190));
   if((await review.innerText()).includes('Sai lầm lớn')){
-    expect(await page.evaluate(()=>JSON.parse(localStorage['tienlen.blunders.v1']).length)).toBeGreaterThan(0);
+    await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('tienlen.blunders.v1')??'[]').length)).toBeGreaterThan(0);
   }
   await page.locator('.history-tab').first().tap();
   await page.getByText('Trở về ván vừa chơi',{exact:true}).tap();
