@@ -1,12 +1,12 @@
 /* Auto-generated offline-first Service Worker for Tiến Lên Master Trainer */
-const CACHE_NAME = "tienlen-master-offline-e7b25d350b19";
+const CACHE_NAME = "tienlen-master-offline-5aededd7d420";
 const CACHE_PREFIX = 'tienlen-master-offline-';
 const PRECACHE_PATHS = [
   "",
   "index.html",
   "assets/ai.worker-B3RzfyBR.js",
-  "assets/index-CBy_nIDf.css",
-  "assets/index-DzgOKPHs.js",
+  "assets/index-B8JPtG2K.js",
+  "assets/index-CmnnFRyb.css",
   "assets/lora-latin-wght-normal-BiLcIKcI.woff2",
   "assets/lora-vietnamese-wght-normal-CfJ7gtf3.woff2",
   "assets/manrope-latin-wght-normal-B6Sd7_ZV.woff2",
