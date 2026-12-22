@@ -108,6 +108,23 @@ describe('Minimalist UI Workspaces & Accessibility Tests', () => {
     expect(submitBtn).toBeDisabled();
   });
 
+  it('accepts exactly two remaining players including the human seat', () => {
+    const probe: ProbeInstance = {
+      probeId: 99, kind: 'FinishRecall', firedAtEventSeq: 54,
+      lastRelevantEventSeq: 50, playedCardsAtFire: 43, window: 'TrickBoundary',
+      payload: { type: 'RemainingPlayers' }, timeoutMs: 7000,
+    };
+    const onSubmit = vi.fn();
+    render(<MemoryProbeModal probe={probe} memoryLevel={2} assistanceMode="CombatStandard"
+      timerPolicy={{ type: 'UntimedPractice' }} strictBlindProbeHand={false} onSubmit={onSubmit} />);
+    const confirm = screen.getByRole('button', { name: /Xác nhận/i });
+    fireEvent.click(screen.getByRole('button', { name: 'Bạn' }));
+    expect(confirm).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Control' }));
+    fireEvent.click(confirm);
+    expect(onSubmit.mock.calls[0]?.[1]).toEqual({ type: 'SeatMask', seatMask: 9 });
+  });
+
   it('supports TrickSequenceReconstruction ordered chip assembly in Level 5 probes', () => {
     const probe: ProbeInstance = {
       probeId: 88,

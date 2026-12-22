@@ -353,6 +353,7 @@ export type TriggerWindow =
   | 'HumanTurnAnchor';
 
 export type ProbeKind =
+  | 'FinishRecall'
   | 'MissingSuitRecall'
   | 'UnseenCountRecall'
   | 'BombAndCutHistory'
@@ -370,6 +371,8 @@ export type TrickStep =
   | { type: 'Pass'; eventSeq: number; player: PlayerId };
 
 export type ProbePayload =
+  | { type: 'FinishPlace'; placement: 1 | 2 }
+  | { type: 'RemainingPlayers' }
   | { type: 'MissingSuit'; rank: Rank; polarity: QueryPolarity }
   | { type: 'UnseenRankCount'; rank: Rank }
   | { type: 'OpponentCardCount'; seat: PlayerId }

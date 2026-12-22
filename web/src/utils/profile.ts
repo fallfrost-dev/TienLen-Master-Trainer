@@ -73,6 +73,8 @@ function testedErrorsForProbeKind(kind: string): MemoryErrorKind[] {
       return ['PassInferenceBlindness'];
     case 'CardPresenceSet':
       return ['MissedPig', 'SuitConfusion', 'PhantomCardRecall'];
+    case 'FinishRecall':
+      return ['OrderSequenceError', 'PhantomCardRecall'];
     case 'RelativeOrderPair':
     case 'TrickSequenceReconstruction':
       return ['OrderSequenceError', 'OwnerAttributionError', 'PhantomCardRecall'];

@@ -927,3 +927,60 @@ fn test_8_end_to_end_50_round_simulation_demla_and_nhatnhibabet() {
     );
     assert_eq!(profile.total_matches, 50);
 }
+
+#[test]
+fn ranked_finish_questions_follow_public_placements_and_respect_cooldowns() {
+    let mut seen = [false; 3];
+    for seed in 1..=48 {
+        let hands = deal_hands(seed);
+        let rules = default_test_config(GameMode::NhatNhiBaBet);
+        let mut game = GameState::from_hands(hands, seed, rules, true, None).unwrap();
+        let mut config = MemoryConfig::combat_default(MemoryLevel::L2HighTier, seed);
+        config.cadence = [ProbeCadence::Light, ProbeCadence::Standard, ProbeCadence::Intensive]
+            [(seed % 3) as usize];
+        let mut memory = MemoryEngine::new(config, PlayerId(0), hands[0]).unwrap();
+        let mut last = None;
+        let mut stages = Vec::new();
+        let mut ai = DeterministicRefAi;
+        while !game.is_terminal() {
+            let action = ai.choose_action(&game.ai_view(game.current_turn()));
+            game.step(action).unwrap();
+            let view = game.ai_view(PlayerId(0));
+            let input = LiveMemoryInput {
+                human_seat: PlayerId(0),
+                my_hand: view.my_hand,
+                public: &view.public,
+                now_ms: 0,
+            };
+            let ProbeDecision::Trigger(probe) = memory.step(&input, None) else { continue };
+            assert!(!game.is_terminal());
+            if let Some(seq) = last {
+                assert!(probe.fired_at_event_seq - seq >= config.cadence.min_cooldown_events());
+            }
+            last = Some(probe.fired_at_event_seq);
+            if probe.kind != ProbeKind::FinishRecall { continue; }
+            let finished = &view.public.finished_order;
+            assert!(probe.fired_at_event_seq >= probe.last_relevant_event_seq + 2);
+            assert!(!stages.contains(&finished.len()));
+            stages.push(finished.len());
+            match probe.payload {
+                ProbePayload::FinishPlace { placement } => {
+                    assert_eq!(placement as usize, finished.len());
+                    assert_eq!(probe.expected, ProbeAnswer::Seat(*finished.last().unwrap()));
+                    seen[placement as usize - 1] = true;
+                }
+                ProbePayload::RemainingPlayers => {
+                    assert_eq!(finished.len(), 2);
+                    let mask = (0..4).filter(|&i| view.public.hand_counts[i] > 0)
+                        .fold(0u8, |m, i| m | (1 << i));
+                    assert_eq!(probe.expected, ProbeAnswer::SeatMask(mask));
+                    seen[2] = true;
+                }
+                _ => panic!("wrong finish prompt"),
+            }
+        }
+        assert!(stages.len() <= if config.cadence == ProbeCadence::Light { 1 } else { 2 });
+        assert!(memory.scheduler.probes_fired <= config.cadence.max_probes_per_round() + stages.len() as u16);
+    }
+    assert_eq!(seen, [true; 3]);
+}

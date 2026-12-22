@@ -194,6 +194,7 @@ fn payload_can_test_error(payload: &ProbePayload, err: MemoryErrorKind) -> bool 
         MemoryErrorKind::OrderSequenceError => matches!(
             payload,
             ProbePayload::RelativeOrderPair { .. } | ProbePayload::TrickSequence { .. }
+                | ProbePayload::FinishPlace { .. } | ProbePayload::RemainingPlayers
         ),
         MemoryErrorKind::PhantomCardRecall => matches!(
             payload,

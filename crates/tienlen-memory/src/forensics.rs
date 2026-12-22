@@ -381,6 +381,12 @@ pub fn classify_probe_error(
             }
         }
 
+        ProbePayload::FinishPlace { .. } | ProbePayload::RemainingPlayers => ErrorClassification {
+            primary_error: Some(MemoryErrorKind::OrderSequenceError),
+            secondary_errors: Vec::new(),
+            suit_detail: None,
+            phantom_detail: None,
+        },
         ProbePayload::TrickSequence { candidate_chips, .. } => {
             let (ProbeAnswer::OrderedTrickSteps(exp), ProbeAnswer::OrderedTrickSteps(got)) =
                 (&probe.expected, ans)

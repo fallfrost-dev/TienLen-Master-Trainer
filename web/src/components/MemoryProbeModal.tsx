@@ -45,6 +45,10 @@ export interface MemoryProbeModalProps {
 
 function buildQuestionPrompt(payload: ProbePayload): string {
   switch (payload.type) {
+    case 'FinishPlace':
+      return payload.placement === 1 ? 'Ai đã về nhất trong ván này?' : 'Ai đã về nhì trong ván này?';
+    case 'RemainingPlayers':
+      return 'Hai người nào vẫn còn bài và đang tranh hạng ba?';
     case 'MissingSuit': {
       const rankStr = RANK_LABELS[payload.rank] ?? '?';
       return payload.polarity === 'Unseen'
@@ -211,6 +215,7 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
           bombKindsMask,
           cutterSeat: p.askCutterSeat && bombKindsMask !== 0 ? cutterSeat : null,
         };
+      case 'FinishPlace':
       case 'OwnerAttribution':
         return selectedSeat !== null ? { type: 'Seat', seat: selectedSeat } : null;
       case 'DeadCardQuad':
@@ -221,6 +226,8 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
         return bossPicked
           ? { type: 'CardId', cardId: makeCardId(bossRank, bossSuit) }
           : null;
+      case 'RemainingPlayers':
+        return [1, 2, 4, 8].filter(bit => seatMask & bit).length === 2 ? { type: 'SeatMask', seatMask } : null;
       case 'PassOnCombo':
       case 'CurrentTrickPassLock':
         return { type: 'SeatMask', seatMask };
@@ -414,7 +421,7 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
                     disabled={submitted}
                     onClick={() => setCutterSeat(seat)}
                   >
-                    {TABLE_SEATS[seat].name}
+                    {seat === 0 ? 'Bạn' : TABLE_SEATS[seat].name}
                   </button>
                 ))}
               </div>
@@ -423,10 +430,12 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
         );
       }
 
+      case 'FinishPlace':
       case 'OwnerAttribution':
         return (
-          <div className="probe-grid probe-grid--cols-3" role="group" aria-label="Chọn đối thủ">
-            {([1, 2, 3] as PlayerId[]).map((seat) => (
+          <div className={p.type === 'FinishPlace' ? 'probe-grid probe-grid--cols-2' : 'probe-grid probe-grid--cols-3'}
+            role="group" aria-label="Chọn người chơi">
+            {((p.type === 'FinishPlace' ? [0, 1, 2, 3] : [1, 2, 3]) as PlayerId[]).map((seat) => (
               <button
                 key={seat}
                 type="button"
@@ -435,7 +444,7 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
                 disabled={submitted}
                 onClick={() => setSelectedSeat(seat)}
               >
-                {TABLE_SEATS[seat].name}
+                {seat === 0 ? 'Bạn' : TABLE_SEATS[seat].name}
               </button>
             ))}
           </div>
@@ -513,11 +522,13 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
           </div>
         );
 
+      case 'RemainingPlayers':
       case 'PassOnCombo':
       case 'CurrentTrickPassLock':
         return (
-          <div className="probe-grid probe-grid--cols-3" role="group" aria-label="Chọn các đối thủ đã Pass">
-            {([1, 2, 3] as PlayerId[]).map((seat) => {
+          <div className={p.type === 'RemainingPlayers' ? 'probe-grid probe-grid--cols-2' : 'probe-grid probe-grid--cols-3'}
+            role="group" aria-label={p.type === 'RemainingPlayers' ? 'Chọn hai người' : 'Chọn các đối thủ đã Pass'}>
+            {((p.type === 'RemainingPlayers' ? [0, 1, 2, 3] : [1, 2, 3]) as PlayerId[]).map((seat) => {
               const bit = 1 << seat;
               return (
                 <button
@@ -528,7 +539,7 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
                   disabled={submitted}
                   onClick={() => setSeatMask((m) => m ^ bit)}
                 >
-                  {TABLE_SEATS[seat].name}
+                  {seat === 0 ? 'Bạn' : TABLE_SEATS[seat].name}
                 </button>
               );
             })}

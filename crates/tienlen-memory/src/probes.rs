@@ -21,7 +21,7 @@ pub enum TriggerWindow {
     HumanTurnAnchor,
 }
 
-/// All 9 recall & inference probe families.
+/// All recall & inference probe families.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum ProbeKind {
@@ -34,6 +34,7 @@ pub enum ProbeKind {
     CardPresenceSet = 6,
     RelativeOrderPair = 7,
     TrickSequenceReconstruction = 8,
+    FinishRecall = 9,
 }
 
 impl ProbeKind {
@@ -49,7 +50,7 @@ impl ProbeKind {
                 MemoryErrorKind::OwnerAttributionError
             }
             Self::PassSignalInference => MemoryErrorKind::PassInferenceBlindness,
-            Self::RelativeOrderPair | Self::TrickSequenceReconstruction => {
+            Self::FinishRecall | Self::RelativeOrderPair | Self::TrickSequenceReconstruction => {
                 MemoryErrorKind::OrderSequenceError
             }
         }
@@ -63,9 +64,11 @@ pub enum QueryPolarity {
     Played,
 }
 
-/// Concrete typed probe question parameters (14 variants).
+/// Concrete typed probe question parameters.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProbePayload {
+    FinishPlace { placement: u8 },
+    RemainingPlayers,
     MissingSuit {
         rank: u8,
         polarity: QueryPolarity,
@@ -118,6 +121,7 @@ impl ProbePayload {
     #[inline]
     pub const fn kind(&self) -> ProbeKind {
         match self {
+            Self::FinishPlace { .. } | Self::RemainingPlayers => ProbeKind::FinishRecall,
             Self::MissingSuit { .. } => ProbeKind::MissingSuitRecall,
             Self::UnseenRankCount { .. } | Self::OpponentCardCount { .. } => {
                 ProbeKind::UnseenCountRecall
@@ -156,6 +160,8 @@ impl ProbePayload {
                 num_pairs,
             } => 0x0800 | ((start_rank as u64) << 4) | (num_pairs as u64),
             Self::HighestUnseenBoss => 0x0900,
+            Self::FinishPlace { placement } => 0x0F00 | placement as u64,
+            Self::RemainingPlayers => 0x1000,
             Self::PassOnCombo {
                 trick_index,
                 facing_combo,
@@ -201,6 +207,8 @@ impl ProbePayload {
                 }
             }
             Self::MissingSuit { .. }
+            | Self::FinishPlace { .. }
+            | Self::RemainingPlayers
             | Self::OwnerAttribution { .. }
             | Self::BombHistory {
                 ask_cutter_seat: true,
@@ -272,6 +280,7 @@ pub enum ProbeDecision {
 /// Base difficulty-tier weight per `(MemoryLevel, ProbeKind)`.
 pub const fn base_level_probe_weight(level: MemoryLevel, kind: ProbeKind) -> f32 {
     match (level, kind) {
+        (_, ProbeKind::FinishRecall) => 1.0,
         (MemoryLevel::L1PigsAndBombs, ProbeKind::MissingSuitRecall) => 1.6,
         (MemoryLevel::L1PigsAndBombs, ProbeKind::UnseenCountRecall) => 1.2,
         (MemoryLevel::L1PigsAndBombs, ProbeKind::BombAndCutHistory) => 1.0,
@@ -337,6 +346,8 @@ pub struct ProbeScheduler {
     pub probes_fired: u16,
     pub last_probe_event_seq: Option<u32>,
     next_probe_id: u32,
+    finish_probes: u16,
+    last_finish_stage: usize,
     asked_fingerprints: Vec<u64>,
 }
 
@@ -347,6 +358,8 @@ impl ProbeScheduler {
             probes_fired: 0,
             last_probe_event_seq: None,
             next_probe_id: 1,
+            finish_probes: 0,
+            last_finish_stage: 0,
             asked_fingerprints: Vec::new(),
         }
     }
@@ -381,9 +394,6 @@ impl ProbeScheduler {
         if event_seq < self.config.cadence.min_events_from_start() {
             return ProbeDecision::None;
         }
-        if self.probes_fired >= self.config.cadence.max_probes_per_round() {
-            return ProbeDecision::None;
-        }
 
         let min_cd = self.config.cadence.min_cooldown_events();
         let events_since_last = match self.last_probe_event_seq {
@@ -397,6 +407,49 @@ impl ProbeScheduler {
         let Some(window) = classify_trigger_window(ledger, public, newly_ingested) else {
             return ProbeDecision::None;
         };
+
+        // A longer placement game gets its own small allowance. Never interrupt
+        // the finishing play, a hidden cut window, or the normal cooldown.
+        let stage = public.finished_order.len();
+        let limit = if self.config.cadence == crate::ProbeCadence::Light { 1 } else { 2 };
+        if public.config.game_mode == tienlen_core::GameMode::NhatNhiBaBet
+            && public.phase == PublicPhase::Playing
+            && (1..=2).contains(&stage)
+            && stage > self.last_finish_stage
+            && self.finish_probes < limit
+        {
+            if let Some(index) = public.event_history.iter().rposition(|ev| {
+                matches!(ev, PublicEvent::PlayerFinished { placement, .. } if *placement as usize == stage)
+            }) {
+                let seq = index as u32 + 1;
+                if event_seq >= seq + 2 {
+                    let (payload, expected) = if stage == 2 && self.config.match_seed & 1 == 0 {
+                        let remaining = public.finished_order.iter().fold(0b1111u8,
+                            |mask, seat| mask & !(1 << seat.index()));
+                        (ProbePayload::RemainingPlayers, ProbeAnswer::SeatMask(remaining))
+                    } else {
+                        (ProbePayload::FinishPlace { placement: stage as u8 },
+                            ProbeAnswer::Seat(public.finished_order[stage - 1]))
+                    };
+                    self.last_finish_stage = stage;
+                    self.finish_probes += 1;
+                    return self.trigger(ProbeInstance {
+                        probe_id: 0,
+                        kind: payload.kind(),
+                        fired_at_event_seq: event_seq,
+                        last_relevant_event_seq: seq,
+                        played_cards_at_fire: ledger.played_mask.len(),
+                        window,
+                        timeout_ms: payload.default_timeout_ms(self.config.level),
+                        payload,
+                        expected,
+                    });
+                }
+            }
+        }
+        if self.probes_fired - self.finish_probes >= self.config.cadence.max_probes_per_round() {
+            return ProbeDecision::None;
+        }
 
         let p_fire = self.compute_fire_probability(
             ledger,
@@ -440,11 +493,14 @@ impl ProbeScheduler {
             }
         }
 
-        let mut probe = candidates.into_iter().nth(chosen_idx).unwrap().0;
+        self.trigger(candidates.into_iter().nth(chosen_idx).unwrap().0)
+    }
+
+    fn trigger(&mut self, mut probe: ProbeInstance) -> ProbeDecision {
         probe.probe_id = self.next_probe_id;
         self.next_probe_id += 1;
         self.probes_fired += 1;
-        self.last_probe_event_seq = Some(event_seq);
+        self.last_probe_event_seq = Some(probe.fired_at_event_seq);
         self.asked_fingerprints.push(probe.payload.fingerprint());
 
         ProbeDecision::Trigger(probe)

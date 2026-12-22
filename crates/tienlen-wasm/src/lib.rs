@@ -1142,6 +1142,7 @@ fn encode_probe_instance(out: &mut String, p: &ProbeInstance, mode: AssistanceMo
         ProbeKind::DeadCardInference => "DeadCardInference",
         ProbeKind::PassSignalInference => "PassSignalInference",
         ProbeKind::CardPresenceSet => "CardPresenceSet",
+        ProbeKind::FinishRecall => "FinishRecall",
         ProbeKind::RelativeOrderPair => "RelativeOrderPair",
         ProbeKind::TrickSequenceReconstruction => "TrickSequenceReconstruction",
     };
@@ -1179,6 +1180,10 @@ fn encode_probe_payload(out: &mut String, payload: &ProbePayload) {
         ProbePayload::UnseenRankCount { rank } => {
             let _ = write!(out, "{{\"type\":\"UnseenRankCount\",\"rank\":{rank}}}");
         }
+        ProbePayload::FinishPlace { placement } => {
+            let _ = write!(out, "{{\"type\":\"FinishPlace\",\"placement\":{placement}}}");
+        }
+        ProbePayload::RemainingPlayers => out.push_str("{\"type\":\"RemainingPlayers\"}"),
         ProbePayload::OpponentCardCount { seat } => {
             let _ = write!(out, "{{\"type\":\"OpponentCardCount\",\"seat\":{}}}", seat.index());
         }
