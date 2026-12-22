@@ -10,7 +10,7 @@ const previous = manifest().version;
 const server = createServer((req, res) => {
   const file = req.url.slice(1) || 'index.html';
   if (![...manifest().precachePaths, 'sw.js'].includes(file)) return res.writeHead(404).end();
-  const mime = {'.js':'text/javascript','.html':'text/html','.css':'text/css','.wasm':'application/wasm'};
+  const mime = {'.js':'text/javascript','.html':'text/html','.css':'text/css','.wasm':'application/wasm','.woff2':'font/woff2'};
   res.writeHead(200, {'Content-Type':mime[extname(file)] || 'application/octet-stream','Cache-Control':'no-store'});
   res.end(readFileSync(join(root, file)));
 });
@@ -45,6 +45,8 @@ try {
     });
     state.profile.totalMatches = 173;
     state.preferences.memoryLevel = 4;
+    state.preferences.playbackMs = 1800;
+    state.preferences.smartSelect = false;
     const tx = db.transaction('kv','readwrite');
     tx.objectStore('kv').put(state, 'latest_state');
     await new Promise(resolve => { tx.oncomplete = resolve; });
@@ -71,7 +73,7 @@ try {
     matches: JSON.parse(localStorage.tienlen_master_user_memory_profile_v1).totalMatches,
     ...JSON.parse(localStorage.tienlen_master_preferences_v1),
   }));
-  expect(data).toMatchObject({matches:173,memoryLevel:4,playbackMs:1200,smartSelect:true,aiBudget:'Master450'});
+  expect(data).toMatchObject({matches:173,memoryLevel:4,playbackMs:1800,smartSelect:false,effects:{motion:true,sound:true,volume:35},aiBudget:'Master450'});
   console.log({previous,current,matches:data.matches,offlineDeal:13});
 } finally {
   await browser.close();

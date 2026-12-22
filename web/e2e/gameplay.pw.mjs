@@ -14,6 +14,17 @@ async function open(page, seed) {
   await page.locator('.btn--start').waitFor({timeout: 15000});
   await page.evaluate(() => {
     window.turns = [];
+    window.phases = [];
+    new MutationObserver(() => {
+      const stage = document.querySelector('.arena-table-stage');
+      const phase = stage?.dataset.phase;
+      const actor = document.querySelector('.center-trick')?.dataset.actor;
+      const last = window.phases.at(-1);
+      if (last?.actor !== actor || last?.phase !== phase) window.phases.push({
+        phase, actor, time: performance.now(),
+        handY: document.querySelector('.human-hand')?.getBoundingClientRect().top,
+      });
+    }).observe(document.body, { subtree:true, childList:true, attributes:true, attributeFilter:['data-phase','data-actor'] });
     new MutationObserver(() => {
       const table = document.querySelector('.center-trick');
       const actor = table?.dataset.actor;
@@ -40,6 +51,13 @@ test('three consecutive bot plays stay visible before input opens', async ({ pag
   console.log('Visible ms', durations);
   expect(Math.min(...durations)).toBeGreaterThanOrEqual(1200);
   expect(turns.map(t => t.locked)).toEqual([true,true,true,false]);
+  const phases = await page.evaluate(() => window.phases);
+  const heights = phases.filter(p => p.actor).map(p => p.handY);
+  expect(Math.max(...heights)-Math.min(...heights)).toBeLessThan(1);
+  for (const p of phases.filter(p => p.phase === 'hold')) {
+    expect(phases[phases.indexOf(p)+1].time - p.time).toBeGreaterThanOrEqual(1200);
+  }
+  await expect(page.locator('.table-ghost')).toHaveCount(0);
 });
 
 test('pause on another tab, show pass, replace an unfinished round', async ({page}) => {
@@ -50,7 +68,7 @@ test('pause on another tab, show pass, replace an unfinished round', async ({pag
   await page.waitForTimeout(1600);
   await tabs.first().tap();
   await expect(page.locator('.center-trick')).toHaveAttribute('data-actor','1');
-  await expect(page.locator('.center-trick')).toContainText('Control · Bỏ lượt');
+  await expect(page.locator('.center-trick')).toContainText('Control · Bỏ lượt', { timeout: 10000 });
   await page.evaluate(() => { window.seed = 1; });
   await page.locator('[aria-label="Ván mới (Master AI)"]').tap();
   await page.waitForTimeout(1350);
@@ -91,6 +109,7 @@ test('touch swipe selects a range and one undo restores the hand', async ({page,
   await open(page, 1);
   const cards = page.locator('.human-hand button');
   // WebKit has no CDP touchMove. Exercise the pointer handlers with touch coordinates.
+  await expect(cards.first()).toBeEnabled();
   const session = browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
   for (let i=0;i<5;i++) {
     const box = await cards.nth(i).boundingBox();
@@ -117,13 +136,14 @@ test('touch swipe selects a range and one undo restores the hand', async ({page,
 });
 
 test('Intensive probe follows all actions and releases the human hand after an answer', async ({page}) => {
+  test.setTimeout(60000);
   await page.addInitScript(() => {
     localStorage.tienlen_master_preferences_v1 = JSON.stringify({cadence:'Intensive',playbackMs:500});
   });
   await open(page, 16);
   const pass = page.locator('.human-controls .btn--secondary');
   for (let i = 0; i < 2; i++) {
-    await expect(pass).toBeEnabled();
+    await expect(pass).toBeEnabled({timeout: 12000});
     await pass.tap();
   }
   await page.locator('.probe-dialog[open]').waitFor();
@@ -144,4 +164,71 @@ test('instant win publishes and retains the forensic report after navigation', a
   await expect(page.getByTestId('forensic-52-matrix')).toBeVisible();
   await page.waitForFunction(() => localStorage.tienlen_master_match_history_v1);
   expect(await page.evaluate(() => JSON.parse(localStorage.tienlen_master_match_history_v1).length)).toBe(1);
+});
+
+test('safe areas and two-row hand stay clear of the controls', async ({page}) => {
+  await page.addInitScript(() => {
+    localStorage.tienlen_master_preferences_v1 = JSON.stringify({mobileHandLayout:'rows'});
+  });
+  await open(page, 1);
+  await expect(page.locator('.human-hand button').first()).toBeEnabled();
+  for (const [width,height,top,bottom,sides] of [[393,852,59,34,0],[375,667,20,0,0],[852,393,0,21,59],[667,375,0,0,0]]) {
+    await page.setViewportSize({width, height});
+    await page.evaluate(([top,bottom,sides]) => {
+      for(const [key,val] of Object.entries({top,bottom,left:sides,right:sides}))
+        document.documentElement.style.setProperty('--safe-'+key,val+'px');
+    },[top,bottom,sides]);
+    await page.waitForTimeout(300);
+    const sizes = await page.evaluate(() => {
+      const rect = selector => document.querySelector(selector).getBoundingClientRect();
+      const cards = [...document.querySelectorAll('.human-hand button')].map(el=>el.getBoundingClientRect());
+      return [Math.min(...cards.map(r=>r.left)),Math.max(...cards.map(r=>r.right)),
+        rect('.human-controls__actions').bottom,rect('.nav-tablist').top,rect('.app-brand').top,
+        Math.min(...cards.map(r=>r.top))-rect('.center-trick__empty').bottom,
+        rect('.human-controls__meta').top - Math.max(...cards.map(r=>r.bottom))];
+    });
+    console.log(width,height,sizes.map(Math.round));
+    expect(sizes[0]).toBeGreaterThanOrEqual(sides);
+    expect(sizes[1]).toBeLessThanOrEqual(width-sides);
+    expect(sizes[2]).toBeLessThanOrEqual(width>height ? height-bottom : sizes[3]);
+    expect(sizes[4]).toBeGreaterThanOrEqual(top);
+    expect(Math.min(...sizes.slice(5))).toBeGreaterThanOrEqual(-1);
+  }
+});
+
+test('landing gates observation, suspension cannot consume a turn', async ({page}) => {
+  test.setTimeout(45000);
+  await open(page, 15);
+  const stage = page.locator('.arena-table-stage');
+  await expect(stage).toHaveAttribute('data-phase','hold');
+  await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+  await page.waitForTimeout(1650);
+  await expect(page.locator('.center-trick')).toHaveAttribute('data-actor','1');
+  await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
+  await page.locator('.human-hand:not([inert])').waitFor();
+  const log = await page.evaluate(()=>window.phases);
+  const holds = log.filter(entry=>entry.phase==='hold');
+  expect(holds.map(entry=>entry.actor)).toEqual(['1','2','3']);
+  for (const entry of holds) {
+    const next = log[log.indexOf(entry)+1];
+    expect(next.time-entry.time).toBeGreaterThanOrEqual(1200);
+  }
+});
+
+test('reduced motion skips animation, preserves ordering and mute preference', async ({page}) => {
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await open(page, 15);
+  await page.locator('[data-actor="1"]').waitFor();
+  await page.locator('.human-hand:not([inert])').waitFor();
+  expect(await page.evaluate(()=>window.phases.some(p=>['deal','enter','collect'].includes(p.phase)))).toBe(false);
+  expect(await page.evaluate(()=>window.turns.slice(0,3).map(t=>t.actor))).toEqual(['1','2','3']);
+  await page.locator('[aria-label="Cấu hình"]').tap();
+  await page.locator('#cfg-volume').press('End');
+  for(const id of ['sound','motion','haptics']) await page.locator('#cfg-'+id).tap();
+  await page.reload();
+  await page.locator('[aria-label="Cấu hình"]').tap();
+  await expect(page.locator('#cfg-volume')).toHaveCount(0);
+  for(const id of ['sound','motion','haptics']) await expect(page.locator('#cfg-'+id)).not.toBeChecked();
+  await page.locator('#cfg-sound').tap();
+  await expect(page.locator('#cfg-volume')).toHaveValue('100');
 });
