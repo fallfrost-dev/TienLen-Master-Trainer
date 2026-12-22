@@ -1,0 +1,78 @@
+.playing-card[data-card-id] {
+  --index-size: 17px;
+  background-image: linear-gradient(135deg, #fffdf7 0%, #fffaf0 48%, #f2ead9 100%);
+  border-color: #f6efdf;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.playing-card[data-card-id] .playing-card__corner {
+  position: absolute;
+  left: 2px;
+  top: 3px;
+  width: 17px;
+  gap: 0;
+}
+.playing-card[data-card-id] .playing-card__corner--bottom {
+  inset: auto 2px 3px auto;
+}
+.playing-card[data-card-id] .playing-card__rank {
+  font-family: "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  font-size: var(--index-size);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -.06em;
+  transform: scaleX(.91);
+}
+.playing-card[data-card-id] .playing-card__corner svg {
+  width: var(--index-size);
+  height: var(--index-size);
+}
+.playing-card[data-card-id] .playing-card__center {
+  display: block;
+  opacity: 1;
+}
+.playing-card.playing-card--compact[data-card-id] {
+  --index-size: 14px;
+}
+
+.card-back.card-back--stacked {
+  border-color: #d6bd8b;
+  background-color: #164940;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 70'%3E%3Cg stroke='%23ebce91' fill='none' stroke-width='1.4'%3E%3Crect x='3' y='3' width='44' height='64' rx='4'/%3E%3Cpath d='M25 6 46 35 25 64 4 35Z M6 6Q25 55 44 6M6 64Q25 15 44 64'/%3E%3Cellipse cx='25' cy='35' rx='10' ry='25' transform='rotate(35 25 35)'/%3E%3Cellipse cx='25' cy='35' rx='10' ry='25' transform='rotate(-35 25 35)'/%3E%3Ccircle cx='25' cy='35' r='11' fill='%230b322d'/%3E%3Cpath d='M25 27 30 35 25 43 20 35Z' fill='%23fbe5b5'/%3E%3C/g%3E%3C/svg%3E"),
+    repeating-linear-gradient(45deg, transparent 0 2px, #c0af8130 2px 3px),
+    repeating-linear-gradient(-45deg, transparent 0 2px, #c0af8130 2px 3px);
+  background-size: 100% 100%;
+}
+@media (max-width: 959px), (max-height: 520px) {
+  .playing-card[data-card-id] {
+    --index-size: 15px;
+  }
+  .playing-card.playing-card--compact[data-card-id] {
+    --index-size: 13px;
+  }
+  .playing-card[data-card-id] .playing-card__corner {
+    width: 15px;
+    left: 0;
+    top: 2px;
+  }
+  .playing-card[data-card-id] .playing-card__corner--bottom {
+    inset: auto 0 2px auto;
+  }
+  .playing-card[data-card-id] .playing-card__center {
+    inset: 0 1px;
+  }
+  .human-hand--rows .human-hand__slot { width: 100%; }
+}
+.playing-card__pip { display: none; }
+@media (max-width: 959px), (max-height: 520px) {
+  /* A single central pip keeps the corners clean at 44–50 px. */
+  .playing-card .number-face { display: none; }
+  .playing-card .playing-card__pip {
+    display: grid;
+    position: absolute;
+    inset: 0;
+    place-items: center;
+  }
+  .playing-card .court-face { transform: scale(.76); }
+}

@@ -1,4 +1,5 @@
 import React from 'react';
+import './deck.css';
 import {
   CardId,
   OpponentCardDisplay,
@@ -82,6 +83,65 @@ export const SuitIcon: React.FC<SuitIconProps> = ({
   }
 };
 
+// Coordinates in a 100 x 140 card. Keep the upper left and lower right
+// lanes free for the indexes, including the two-digit ten.
+type Point = [number, number];
+const pair = (y: number): Point[] => [[39, y], [61, y]];
+const ends = [...pair(24), ...pair(116)];
+const six = [...ends, ...pair(70)];
+const eight = [...ends, ...pair(55), ...pair(85)];
+const pips: Record<string, Point[]> = {
+  A: [[50, 70]],
+  2: [[50, 30], [50, 110]],
+  3: [[50, 26], [50, 70], [50, 114]],
+  4: ends,
+  5: [...ends, [50, 70]],
+  6: six,
+  7: [...six, [50, 47]],
+  8: [...six, [50, 47], [50, 93]],
+  9: [...eight, [50, 70]],
+  10: [...eight, [50, 39], [50, 101]],
+};
+
+function Court({ rank }: { rank: string }) {
+  return <g fill="currentColor">
+    <path d="M50 16L70 49V91L50 124 30 91V49Z" fill="none" stroke="#b48b4d" strokeWidth="2"/>
+    <path d="M50 27L65 51V89L50 113 35 89V51Z" opacity=".08"/>
+    {rank === 'J' ? (
+      <g transform="rotate(26 50 70)">
+        <path d="M50 35L56 49 53 82H47L44 49ZM47 85H53V99H47Z"/>
+        <path stroke="#b48b4d" strokeWidth="5" d="M36 82H64M45 100H55"/>
+      </g>
+    ) : rank === 'Q' ? (
+      <g>
+        {[0, 60, 120].map(angle =>
+          <ellipse key={angle} cx="50" cy="70" rx="10" ry="25" transform={`rotate(${angle} 50 70)`}/>
+        )}
+        <circle cx="50" cy="70" r="10" fill="#c99b4f"/>
+        <circle cx="50" cy="70" r="5" fill="#fff4d6"/>
+      </g>
+    ) : (
+      <g>
+        <path d="M30 81L21 50 40 65 50 42 60 65 79 50 70 81Z"/>
+        <path d="M29 85H71V92H29ZM45 71L50 64 55 71 50 78Z" fill="#bd914b"/>
+      </g>
+    )}
+  </g>;
+}
+
+const CardFace = React.memo(function CardFace({ rank, suit }: { rank: string; suit: Suit }) {
+  const size = rank === 'A' ? 52 : Number(rank) <= 3 ? 30 : 21;
+  return (
+    <svg className={pips[rank] ? 'number-face' : 'court-face'} width="100%" height="100%" viewBox="0 0 100 140" aria-hidden="true">
+      {pips[rank]?.map(([x, y]) => (
+        <g key={x + '-' + y} transform={`translate(${x} ${y}) rotate(${y > 70 ? 180 : 0}) translate(${-size/2} ${-size/2})`}>
+          <SuitIcon suit={suit} size={size}/>
+        </g>
+      )) ?? <Court rank={rank}/>}
+    </svg>
+  );
+});
+
 export interface PlayingCardProps {
   cardId: CardId;
   selected?: boolean;
@@ -129,7 +189,8 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
         <SuitIcon suit={suit} size={compact ? 9 : 11} />
       </span>
       <span className="playing-card__center">
-        <SuitIcon suit={suit} size={compact ? 18 : 24} />
+        <CardFace suit={suit} rank={rankLabel} />
+        {pips[rankLabel] && <span className="playing-card__pip"><SuitIcon suit={suit} size={20}/></span>}
       </span>
       <span
         className="playing-card__corner playing-card__corner--bottom"
