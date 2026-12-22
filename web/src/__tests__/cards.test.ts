@@ -138,7 +138,7 @@ describe('Tactile Card Classification & Component Tests', () => {
         cardCount: 7,
         displayMode: 'PhysicalStackOnly',
         showNumericCount: false,
-        seatName: 'Predator',
+        seatName: 'Chương',
       }),
     );
 
@@ -149,7 +149,7 @@ describe('Tactile Card Classification & Component Tests', () => {
         cardCount: 7,
         displayMode: 'BlankHiddenStack',
         showNumericCount: false,
-        seatName: 'Predator',
+        seatName: 'Chương',
       }),
     );
 

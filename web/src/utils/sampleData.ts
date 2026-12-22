@@ -176,7 +176,7 @@ export const SAMPLE_FORENSIC_REPORT: MatchForensicReport = {
       eventSeq: 2,
       trickIndex: 0,
       relatedError: 'PassInferenceBlindness',
-      summary: 'Predator (Seat 2) đã Pass trước Q♥ — trần bài đang bị chặn từ Q trở xuống.',
+      summary: 'Chương (Seat 2) đã Pass trước Q♥ — trần bài đang bị chặn từ Q trở xuống.',
     },
     {
       eventSeq: 3,

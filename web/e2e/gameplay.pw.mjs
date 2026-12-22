@@ -96,7 +96,7 @@ test('pause on another tab, show pass, replace an unfinished round', async ({pag
   await page.waitForTimeout(1600);
   await tabs.first().tap();
   await expect(page.locator('.center-trick')).toHaveAttribute('data-actor','1');
-  await expect(page.locator('.center-trick')).toContainText('Control · Bỏ lượt', { timeout: 10000 });
+  await expect(page.locator('.center-trick')).toContainText('An · Bỏ lượt', { timeout: 10000 });
   await page.evaluate(() => { window.seed = 1; });
   await page.locator('[aria-label="Ván mới (Master AI)"]').tap();
   await page.waitForTimeout(1350);
@@ -372,13 +372,13 @@ test('ranked game continues to third, asks late questions and keeps placements a
   console.log('Prompts',prompts);
   await expect(result.locator('li')).toHaveCount(4);
   const order = await result.locator('strong').allTextContents();
-  expect(order.slice().sort()).toEqual(['Bạn','Control','Predator','Tempo']);
+  expect(order.slice().sort()).toEqual(['An','Bạn','Chương','Đan']);
   expect(prompts.some(t=>/Ai đã về|Hai người nào/.test(t))).toBe(true);
   await page.waitForFunction(()=>localStorage.tienlen_master_match_history_v1);
   const events = await page.evaluate(()=>JSON.parse(localStorage.tienlen_master_match_history_v1)[0].report.eventHistory);
   const shown = await page.evaluate(()=>window.turns.filter(t=>t.actor!==undefined).map(t=>Number(t.actor)));
   expect(shown).toEqual(events.filter(e=>['ComboPlayed','Passed'].includes(e.type)).map(e=>e.player));
-  const finishers = events.filter(e=>e.type==='PlayerFinished').map(e=>['Bạn','Tempo','Predator','Control'][e.player]);
+  const finishers = events.filter(e=>e.type==='PlayerFinished').map(e=>['Bạn','Đan','Chương','An'][e.player]);
   expect(finishers).toEqual(order.slice(0,3));
   await page.reload();
   await page.getByRole('tab').nth(1).tap();

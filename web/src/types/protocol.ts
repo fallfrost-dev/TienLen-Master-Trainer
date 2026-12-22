@@ -552,9 +552,9 @@ export interface SeatMetadata {
 
 export const TABLE_SEATS: Record<PlayerId, SeatMetadata> = {
   0: { seat: 0, name: 'You', roleLabel: 'Human' },
-  1: { seat: 1, name: 'Tempo', roleLabel: 'Left Seat', archetype: 'TempoAssassin' },
-  2: { seat: 2, name: 'Predator', roleLabel: 'Top Seat', archetype: 'PredatorEV' },
-  3: { seat: 3, name: 'Control', roleLabel: 'Right Seat', archetype: 'ControlTrap' },
+  1: { seat: 1, name: 'Đan', roleLabel: 'Left Seat', archetype: 'TempoAssassin' },
+  2: { seat: 2, name: 'Chương', roleLabel: 'Top Seat', archetype: 'PredatorEV' },
+  3: { seat: 3, name: 'An', roleLabel: 'Right Seat', archetype: 'ControlTrap' },
 };
 
 /**

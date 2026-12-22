@@ -120,7 +120,7 @@ describe('Minimalist UI Workspaces & Accessibility Tests', () => {
     const confirm = screen.getByRole('button', { name: /Xác nhận/i });
     fireEvent.click(screen.getByRole('button', { name: 'Bạn' }));
     expect(confirm).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Control' }));
+    fireEvent.click(screen.getByRole('button', { name: 'An' }));
     fireEvent.click(confirm);
     expect(onSubmit.mock.calls[0]?.[1]).toEqual({ type: 'SeatMask', seatMask: 9 });
   });
@@ -165,8 +165,8 @@ describe('Minimalist UI Workspaces & Accessibility Tests', () => {
     const submitBtn = screen.getByRole('button', { name: /Xác nhận/i });
     expect(submitBtn).toBeDisabled();
 
-    fireEvent.click(screen.getByRole('button', { name: /Tempo: Cóc/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Predator: Bỏ lượt/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Đan: Cóc/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Chương: Bỏ lượt/i }));
 
     expect(submitBtn).not.toBeDisabled();
     fireEvent.click(submitBtn);
