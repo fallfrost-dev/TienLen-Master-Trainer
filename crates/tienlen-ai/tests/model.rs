@@ -148,7 +148,7 @@ fn fifteen_hoarder_deals() {
     );
     println!("An contested={observed} chosen={choices:?} top5 visits={visits:?}");
     assert_eq!(played, 15);
-    assert!(observed>0 && visits[1]>visits[0] && choices[1]>=choices[0]);
+    assert!(observed > 0 && visits[1] > visits[0] && choices[1] >= choices[0]);
     assert!(pigs[1] > pigs[0] && preserve > 0 && cuts > 0);
 }
 
@@ -161,4 +161,116 @@ fn stop_returns_legal_action() {
     let (action, stats) = bot.choose_action_with_stats(&v);
     assert!(v.legal_actions.contains(&action) && stats.iterations <= 1);
     println!("TT bytes {}", tienlen_ai::endgame::TT_BYTES);
+}
+
+/// Independent games with actual Master policies. Replay the same initial
+/// deals under both conditions; future states may diverge after a decision.
+#[test]
+fn master_table_holdout() {
+    use tienlen_core::AiAgent;
+    let mut count = 0;
+    let mut cuts = [0; 2];
+    let mut kept = [0; 2];
+    let mut eligible = [0; 2];
+    let mut opportunities = [0; 2];
+    let mut static_choices = [0; 2];
+    let mut contested = 0;
+    let mut hold = [0.5; 2];
+    for seed in 101000..150000 {
+        let g = GameState::new(seed, RuleConfig::default(), true, None);
+        if g.is_terminal()
+            || !bomb(g.ai_view(PlayerId(3)).my_hand.0)
+            || g.ai_view(PlayerId(0)).my_hand.0 & TWOS_MASK == 0
+        {
+            continue;
+        }
+        for arm in 0..2 {
+            let mut game = g.clone();
+            let mut bots = [PredatorEV, TempoAssassin, PredatorEV, ControlTrap]
+                .map(|s| MasterAi::for_style(s, 0xA1_2026));
+            let p = Profile {
+                games_played: count,
+                pig_hold_tendency: hold[arm],
+                bomb_trap_tendency: 0.5,
+                combo_break_rate: 0.5,
+                early_tempo_aggression: 0.5,
+                endgame_pair_bias: 0.5,
+                bluff_pass_rate: 0.5,
+            };
+            if arm == 1 {
+                bots[2].profile = p;
+                bots[3].profile = p;
+            }
+            let mut held = 0.;
+            let mut offers = 0.;
+            while !game.is_terminal() {
+                let v = game.ai_view(game.current_turn());
+                let s = v.viewer.index();
+                let pig = |a: Action| PackedMove::from_action(a).mask().0 & TWOS_MASK != 0;
+                let cut = |a: Action| {
+                    PackedMove::from_action(a)
+                        .to_combo()
+                        .is_some_and(|c| c.is_bomb())
+                };
+                let action = if s == 0 {
+                    let a = *v
+                        .legal_actions
+                        .iter()
+                        .min_by_key(|&&m| {
+                            let h = PackedMove::from_action(m).mask().0;
+                            (pig(m) && v.my_hand.len() > 3, h == 0, h.trailing_zeros())
+                        })
+                        .unwrap();
+                    if v.my_hand.len() > 3 && v.legal_actions.iter().any(|&a| pig(a)) {
+                        offers += 1.;
+                        if !pig(a) {
+                            held += 1.;
+                        }
+                    }
+                    a
+                } else {
+                    bots[s].choose_action(&v)
+                };
+                if s == 3 && bomb(v.my_hand.0) && v.legal_actions.len() > 1 && count >= 5 {
+                    let favorable = |a: Action| {
+                        p.action_factor(&v, ControlTrap, PackedMove::from_action(a)) > 1.
+                    };
+                    if arm == 0
+                        && v.legal_actions.iter().any(|&a| favorable(a))
+                        && v.legal_actions.iter().any(|&a| !favorable(a))
+                    {
+                        let mut alt = MasterAi::for_style(ControlTrap, 0xA1_2026);
+                        alt.profile = p;
+                        static_choices[0] += usize::from(favorable(action));
+                        static_choices[1] += usize::from(favorable(alt.choose_action(&v)));
+                        contested += 1;
+                    }
+                    if v.public
+                        .current_trick
+                        .is_some_and(|t| t.combo.mask.0 & TWOS_MASK != 0)
+                        && v.legal_actions.iter().any(|&a| cut(a))
+                    {
+                        opportunities[arm] += 1;
+                        cuts[arm] += usize::from(cut(action));
+                    } else if v.public.hand_counts[0] > 0 {
+                        eligible[arm] += 1;
+                        kept[arm] += usize::from(bomb(
+                            v.my_hand.0 & !PackedMove::from_action(action).mask().0,
+                        ));
+                    }
+                }
+                game.step(action).unwrap();
+            }
+            if offers > 0. {
+                hold[arm] = 0.85 * hold[arm] + 0.15 * held / offers;
+            }
+        }
+        count += 1;
+        if count == 15 {
+            break;
+        }
+    }
+    println!("holdout deals {count} hold {hold:?}, cut {cuts:?}/{opportunities:?}, preserve {kept:?}/{eligible:?}, static {static_choices:?}/{contested}");
+    assert_eq!(count, 15);
+    assert!(contested > 0 && hold.iter().all(|h| *h > 0.7));
 }
