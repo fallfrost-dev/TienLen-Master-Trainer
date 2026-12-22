@@ -14,6 +14,30 @@ async function open(page, seed) {
   await page.locator('.btn--start').waitFor({timeout: 15000});
   await page.evaluate(() => {
     window.turns = [];
+    window.readable = {};
+    // Independently sample the exposed rank and suit of every landed card.
+    // Test hit targets as well as animation state, before the next action.
+    function sample() {
+      const actor = document.querySelector('.center-trick')?.dataset.actor;
+      const group = document.querySelector('[data-latest=true]');
+      if (actor && group && group.parentElement.dataset.owner === actor) {
+        const faces = [...group.querySelectorAll('.playing-card')];
+        const readable = faces.length && faces.every(face => {
+          const tile = face.parentElement;
+          if (tile.getAnimations().some(a => a.playState !== 'finished') ||
+              +getComputedStyle(tile).opacity < 1) return false;
+          return ['.playing-card__rank', 'svg'].every(selector => {
+            const r = face.querySelector(selector).getBoundingClientRect();
+            return r.width > 0 && r.height > 0 &&
+              face.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2));
+          });
+        });
+        if (readable) window.readable[actor] ??= performance.now();
+        else delete window.readable[actor];
+      }
+      requestAnimationFrame(sample);
+    }
+    requestAnimationFrame(sample);
     window.phases = [];
     new MutationObserver(() => {
       const stage = document.querySelector('.arena-table-stage');
@@ -46,16 +70,20 @@ test('three consecutive bot plays stay visible before input opens', async ({ pag
   await page.locator('.human-hand:not([inert])').waitFor();
   const turns = await page.evaluate(() => window.turns);
   expect(turns.map(t => t.actor)).toEqual(['1','2','3',undefined]);
-  expect(turns.slice(0,3).map(t => t.cards)).toEqual([[0,1],[4,5],[20,21]]);
+  expect(turns.slice(0,3).map(t => t.cards)).toEqual([[0,1],[4,5,0,1],[4,5,0,1,20,21]]);
+  const visible = await page.evaluate(() => window.turns.slice(0,3).map((turn,i) =>
+    window.turns[i+1].time - window.readable[turn.actor]));
+  console.log('All ranks and suits exposed ms', visible);
+  expect(Math.min(...visible)).toBeGreaterThanOrEqual(2000);
   const durations = turns.slice(0,3).map((t,i) => turns[i+1].time - t.time);
-  console.log('Visible ms', durations);
-  expect(Math.min(...durations)).toBeGreaterThanOrEqual(1200);
+  console.log('Action intervals ms', durations);
+  expect(Math.min(...durations)).toBeGreaterThanOrEqual(2000);
   expect(turns.map(t => t.locked)).toEqual([true,true,true,false]);
   const phases = await page.evaluate(() => window.phases);
   const heights = phases.filter(p => p.actor).map(p => p.handY);
   expect(Math.max(...heights)-Math.min(...heights)).toBeLessThan(1);
   for (const p of phases.filter(p => p.phase === 'hold')) {
-    expect(phases[phases.indexOf(p)+1].time - p.time).toBeGreaterThanOrEqual(1200);
+    expect(phases[phases.indexOf(p)+1].time - p.time).toBeGreaterThanOrEqual(2000);
   }
   await expect(page.locator('.table-ghost')).toHaveCount(0);
 });
@@ -94,6 +122,9 @@ test('tap a 3-4-5, cycle, undo, clear, then switch to manual', async ({page}) =>
   await expect(cards).toHaveCount(13);
   await page.locator('[aria-label="Cấu hình"]').tap();
   await page.locator('#cfg-smart').tap();
+  await expect(page.locator('#cfg-playback')).toHaveValue('2000');
+  await page.locator('#cfg-playback').press('End');
+  await expect(page.locator('#cfg-playback')).toHaveValue('5000');
   await page.locator('#cfg-playback').press('Home');
   await expect(page.locator('#cfg-playback')).toHaveValue('500');
   await page.locator('[aria-label="Đóng cấu hình"]').tap();
@@ -202,16 +233,20 @@ test('landing gates observation, suspension cannot consume a turn', async ({page
   const stage = page.locator('.arena-table-stage');
   await expect(stage).toHaveAttribute('data-phase','hold');
   await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
-  await page.waitForTimeout(1650);
+  await page.waitForTimeout(2450);
   await expect(page.locator('.center-trick')).toHaveAttribute('data-actor','1');
-  await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
+  const resumed = await page.evaluate(()=>{
+    window.dispatchEvent(new Event('pageshow'));
+    return performance.now();
+  });
   await page.locator('.human-hand:not([inert])').waitFor();
   const log = await page.evaluate(()=>window.phases);
+  expect(log.find(p=>p.actor==='2').time-resumed).toBeGreaterThanOrEqual(2000);
   const holds = log.filter(entry=>entry.phase==='hold');
   expect(holds.map(entry=>entry.actor)).toEqual(['1','2','3']);
   for (const entry of holds) {
     const next = log[log.indexOf(entry)+1];
-    expect(next.time-entry.time).toBeGreaterThanOrEqual(1200);
+    expect(next.time-entry.time).toBeGreaterThanOrEqual(2000);
   }
 });
 
@@ -231,4 +266,60 @@ test('reduced motion skips animation, preserves ordering and mute preference', a
   for(const id of ['sound','motion','haptics']) await expect(page.locator('#cfg-'+id)).not.toBeChecked();
   await page.locator('#cfg-sound').tap();
   await expect(page.locator('#cfg-volume')).toHaveValue('100');
+});
+
+test('repeat plays, a six-card cut, passes, flip, then a clean new trick', async ({page}) => {
+  test.setTimeout(50000);
+  await page.addInitScript(() => {
+    localStorage.tienlen_master_preferences_v1 = JSON.stringify({cadence:'Light',playbackMs:500});
+  });
+  await open(page, 6);
+  const pass = page.locator('.human-controls .btn--secondary');
+  const waitForInput = async () => {
+    await page.waitForFunction(() =>
+      document.querySelector('.human-controls .btn--secondary:enabled,.probe-dialog[open]'));
+    if (await page.locator('.probe-dialog[open]').count()) {
+      await page.locator('.probe-choice').first().tap();
+      await page.getByText('Xác nhận',{exact:true}).tap();
+    }
+    await expect(pass).toBeEnabled();
+  };
+  for (const id of [9,50]) {
+    await waitForInput();
+    await page.locator('.human-hand [data-card-id="'+id+'"]').tap({position:{x:9,y:22}});
+    await page.locator('.human-controls .btn--primary').tap();
+  }
+  await waitForInput();
+  await expect(page.locator('[data-owner="0"] .trick-group')).toHaveCount(2);
+  await expect(page.locator('[data-owner="2"] [data-cut=true][data-latest=true] .playing-card')).toHaveCount(6);
+  const ids = await page.locator('.trick-tile').evaluateAll(els=>els.map(e=>e.dataset.tile));
+  expect(ids).toHaveLength(12);
+  for (const [width,height] of [[320,568],[667,375],[393,852]]) {
+    await page.setViewportSize({width,height});
+    await page.waitForTimeout(180);
+    const exposed = await page.locator('.trick-tile .playing-card').evaluateAll(faces =>
+      faces.every(face => ['.playing-card__rank','svg'].every(selector => {
+        const r = face.querySelector(selector).getBoundingClientRect();
+        return r.height >= 9 && face.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2));
+      })));
+    expect(exposed, 'readable cut at '+width).toBe(true);
+  }
+  await page.evaluate(() => {
+    window.flipped = false;
+    function sample() {
+      const tiles = [...document.querySelectorAll('.trick-tile')];
+      if (tiles.length === 12 && tiles.every(tile =>
+        tile.firstElementChild.getBoundingClientRect().width < 1 &&
+        tile.lastElementChild.getBoundingClientRect().width > 12)) window.flipped = true;
+      if (!window.flipped) requestAnimationFrame(sample);
+    }
+    requestAnimationFrame(sample);
+  });
+  await pass.tap();
+  await page.locator('[data-phase=collect]').waitFor();
+  await page.locator('[data-phase=collect]').waitFor({state:'detached'});
+  expect(await page.evaluate(()=>window.flipped)).toBe(true);
+  await page.locator('.trick-tile').first().waitFor();
+  const fresh = await page.locator('.trick-tile').evaluateAll(els=>els.map(e=>e.dataset.tile));
+  expect(fresh.some(id=>ids.includes(id))).toBe(false);
 });
