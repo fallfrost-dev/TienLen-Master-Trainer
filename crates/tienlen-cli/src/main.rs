@@ -1,5 +1,6 @@
 mod optimizer;
 mod runner;
+mod gate;
 
 use std::env;
 use std::fs;
@@ -23,6 +24,8 @@ fn main() {
         .unwrap_or(8);
 
     match mode {
+        "--strength" => gate::run(threads),
+        "--divergence" => gate::divergence(),
         "--bench-quick" => run_quick_bench(threads),
         "--quality-gate" => run_full_quality_gate(threads),
         _ => {

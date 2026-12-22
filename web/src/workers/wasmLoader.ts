@@ -4,12 +4,17 @@
  * while tienlen_wasm.wasm is pending build in Milestone 5b.
  */
 
+let deadline=Infinity;
+export function startDecision(){deadline=performance.now()+600;}
 export interface TienLenWasmExports {
   memory?: WebAssembly.Memory;
   // M5b C-ABI exports (optional check until tienlen-wasm is compiled)
   alloc?: (size: number) => number;
   dealloc?: (ptr: number, size: number) => void;
   ai_choose_action_json?: (ptr: number, len: number, budgetMs: number, style: number) => number;
+  scan_latest?:(id:number)=>void;
+  analyze_game?: (id:number)=>number;
+  table_replay?: (id:number,index:number,seed:number)=>number;
   table_create_session?: (ptr: number, len: number) => number;
   table_apply_action?: (sessionId: number, ptr: number, len: number) => number;
   table_submit_probe?: (sessionId: number, ptr: number, len: number) => number;
@@ -51,7 +56,7 @@ export async function loadTienLenWasm(wasmUrl: string): Promise<WasmLoadResult> 
       };
     }
 
-    const instantiated = await WebAssembly.instantiate(buffer, {});
+    const instantiated = await WebAssembly.instantiate(buffer, {env:{budget_expired:()=>Number(performance.now()>=deadline)}});
     return {
       ok: true,
       instance: instantiated.instance,

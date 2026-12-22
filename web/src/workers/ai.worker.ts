@@ -10,7 +10,7 @@ import {
 import {
   decodeUtf8FromWasm,
   encodeUtf8ToWasm,
-  loadTienLenWasm,
+  loadTienLenWasm, startDecision,
   TienLenWasmExports,
 } from './wasmLoader.ts';
 
@@ -21,6 +21,7 @@ import {
  *   - NEVER falls back to fake TypeScript heuristics; requires compiled tienlen_wasm.wasm.
  */
 
+let touch=false;
 let wasmExports: TienLenWasmExports | null = null;
 let lastWasmError = 'WASM Master AI not initialized yet.';
 
@@ -38,6 +39,7 @@ self.onmessage = async (event: MessageEvent<AiWorkerRequest>) => {
   const msg = event.data;
 
   if (msg.type === 'INIT_WASM') {
+    touch=!!msg.touch;
     const port = msg.port;
     port.onmessage = (ev: MessageEvent<AiWorkerRequest>) => {
       choose(ev.data, (reply) => port.postMessage(reply));
@@ -79,8 +81,10 @@ function choose(msg: AiWorkerRequest, post: (reply: AiWorkerResponse) => void) {
 
     try {
       const cleanView = sanitizeAiView(msg.view);
-      const { ptr, len } = encodeUtf8ToWasm(wasmExports, cleanView);
+      const { ptr, len } = encodeUtf8ToWasm(wasmExports, {...cleanView,behavior:msg.behavior,
+        mobile:touch || /iPhone|iPad|Android/.test(navigator.userAgent)});
       const start = performance.now();
+      startDecision();
       const resultPtr = wasmExports.ai_choose_action_json(
         ptr,
         len,

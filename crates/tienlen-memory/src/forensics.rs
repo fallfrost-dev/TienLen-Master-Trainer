@@ -200,6 +200,13 @@ pub fn score_probe(
         return (0.0, 0.0);
     }
 
+    if let (ProbePayload::Tactical { code: 9, accepted, .. }, ProbeAnswer::Count(choice)) =
+        (&probe.payload, ans)
+    {
+        if *ans != probe.expected && accepted.contains(choice) {
+            return (0.8, 0.8);
+        }
+    }
     let acc = match (&probe.expected, ans) {
         (ProbeAnswer::SuitMask(e), ProbeAnswer::SuitMask(a))
         | (ProbeAnswer::SeatMask(e), ProbeAnswer::SeatMask(a))
@@ -350,6 +357,18 @@ pub fn classify_probe_error(
     if accuracy_ratio >= 1.0 - 1e-6 {
         return ErrorClassification {
             primary_error: None,
+            secondary_errors: Vec::new(),
+            suit_detail: None,
+            phantom_detail: None,
+        };
+    }
+
+    if let ProbePayload::Tactical { code, .. } = probe.payload {
+        let group = match code {
+            1 => 0, 2 | 4 | 5 => 1, 3 => 2, 6 => 3, 7 => 4, _ => 5,
+        };
+        return ErrorClassification {
+            primary_error: (accuracy_ratio < 0.8).then_some(MemoryErrorKind::ALL[group]),
             secondary_errors: Vec::new(),
             suit_detail: None,
             phantom_detail: None,
@@ -546,7 +565,8 @@ pub fn classify_probe_error(
             }
         }
 
-        ProbePayload::OpponentCardCount { .. }
+        ProbePayload::Tactical { .. }
+        | ProbePayload::OpponentCardCount { .. }
         | ProbePayload::CanBeat { .. }
         | ProbePayload::PairOdds { .. }
         | ProbePayload::DeadCardQuad { .. }

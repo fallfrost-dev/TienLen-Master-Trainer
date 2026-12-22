@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  TacticalProgress,
   CardId,
   computeLatencyWeightedScore,
   gradeForScore,
@@ -25,7 +26,11 @@ import { SAMPLE_FORENSIC_REPORT } from '../utils/sampleData.ts';
 import { finishOrder, places } from '../utils/placements.ts';
 import { StoredMatchRecord } from '../utils/storage.ts';
 
+import {rollingRating, TACTICAL_ERRORS} from '../utils/tactical.ts';
+
 export interface ForensicLabProps {
+  children?: React.ReactNode;
+  progress?: TacticalProgress;
   report: MatchForensicReport | null;
   matchHistory?: StoredMatchRecord[];
 }
@@ -41,6 +46,7 @@ const ERROR_LABELS: Record<MemoryErrorKind, { vi: string; en: string }> = {
 
 function recallResult({payload: p, expected: a, kind}: ProbeInstance): string {
   if (a?.type === 'Count') {
+    if (p.type === 'Tactical') return p.prompt + ' · ' + (p.options[a.count] ?? a.count);
     if (p.type === 'UnseenRankCount') return RANK_LABELS[p.rank] + ' ngoài tay bạn · ' + a.count + ' lá';
     if (p.type === 'OpponentCardCount') return TABLE_SEATS[p.seat].name + ' còn ' + a.count + ' lá';
   }
@@ -59,8 +65,9 @@ function recallResult({payload: p, expected: a, kind}: ProbeInstance): string {
 const SUIT_ORDER: Suit[] = [0, 1, 2, 3];
 
 export const ForensicLab: React.FC<ForensicLabProps> = ({
+  children,
   report,
-  matchHistory = [],
+  matchHistory = [], progress,
 }) => {
   const [showSample, setShowSample] = useState(false);
   const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(
@@ -150,6 +157,8 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
           </h2>
           <span className="editorial-meta">Lưu cục bộ</span>
         </div>
+        {report && selectedHistoryRecord && <button type="button" className="btn-link"
+          onClick={()=>setSelectedHistoryId(null)}>Trở về ván vừa chơi</button>}
         <div className="history-strip">
           {matchHistory.slice(0, 12).map((item, idx) => {
             const selected =
@@ -166,7 +175,8 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
                   setShowSample(false);
                 }}
               >
-                #{matchHistory.length - idx} · {item.report.probeAudits.length ? 'Hạng ' + item.report.grade : 'Chưa xếp hạng'} (L
+                #{matchHistory.length - idx} · {item.report.probeAudits.some(a => a.probe?.payload?.type === 'Tactical')
+                  ? item.report.rawAccuracyPct.toFixed(1) + '%' : item.report.probeAudits.length ? 'Hạng ' + item.report.grade : 'Chưa xếp hạng'} (L
                 {item.report.level} ·{' '}
                 {item.roundScores[0] >= 0
                   ? `+${item.roundScores[0]}`
@@ -183,6 +193,7 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
   if (!activeReport) {
     return (
       <div className="workspace-container">
+      {children}
         {renderHistoryBar()}
         <section className="empty-dossier">
           <span className="report-emblem" aria-hidden="true">♣</span>
@@ -210,6 +221,8 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
   }
 
   const { probeAudits, scoringMode, grade } = activeReport;
+  const tactical = probeAudits.some(a => a.probe?.payload?.type === 'Tactical');
+  const rolling = rollingRating(progress);
   const rated = probeAudits.length > 0;
   const legacy = rated && !scoringMode && activeReport !== SAMPLE_FORENSIC_REPORT;
   const compare = (score: number) => {
@@ -242,6 +255,7 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
 
   return (
     <div className="workspace-container">
+      {!selectedHistoryRecord && children}
       {renderHistoryBar()}
 
       {!report && !selectedHistoryRecord && showSample ? (
@@ -274,7 +288,25 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
       {/* Top Editorial Metrics Band (Divided by hairlines, zero card boxes) */}
       {!rated ? (
         <p className="setting-hint">Chưa đủ dữ liệu để xếp hạng trí nhớ. Ván này không có câu hỏi.</p>
-      ) : <>
+      ) : tactical ? <>
+        <section className="metric-band" aria-label="Kết quả chiến thuật">
+          <div className="metric-item">
+            <span className="metric-label">Độ chính xác ván này</span>
+            <span className="metric-value mono">{activeReport.rawAccuracyPct.toFixed(1)}%</span>
+          </div>
+          <div className="metric-item">
+            <span className="metric-label">Hạng chiến thuật hiện tại</span>
+            <span className="metric-value mono">{rolling.grade
+              ? rolling.grade + ' · ' + rolling.score.toFixed(1) : rolling.count + '/20 câu'}</span>
+          </div>
+        </section>
+        <details className="setting-hint">
+          <summary>Cách tính hạng sau 20 câu chiến thuật</summary>
+          Tính trung bình 20 câu gần nhất theo cấp của từng câu. Hệ số từ L1 đến L5 lần lượt là
+          1 · 1,3 · 1,6 · 2 · 2,5. Điểm của ván riêng lẻ không quyết định hạng.
+          S+ từ 98 · S từ 92 · A từ 85 · B từ 70 · C từ 55 · D dưới 55.
+        </details>
+      </> : <>
       <section className="metric-band" aria-label="Tổng quan điểm trí nhớ">
         <div className="metric-item metric-item--hero">
           <span className="metric-label">Hạng trí nhớ</span>
@@ -351,7 +383,7 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
           aria-label="Phân loại 6 lỗi trí nhớ"
         >
           <div className="editorial-header-row">
-            <h2 className="editorial-heading">Sáu nhóm lỗi trí nhớ</h2>
+            <h2 className="editorial-heading">{tactical ? 'Sáu nhóm lỗi chiến thuật' : 'Sáu nhóm lỗi trí nhớ'}</h2>
             <span className="editorial-meta mono">Cấp {activeReport.level}</span>
           </div>
 
@@ -361,7 +393,7 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
               const pct = (count / maxErrorCount) * 100;
               return (
                 <div key={kind} className="bar-row">
-                  <span>{ERROR_LABELS[kind].vi}</span>
+                  <span>{tactical ? TACTICAL_ERRORS[idx] : ERROR_LABELS[kind].vi}</span>
                   <div className="bar-track">
                     <div
                       className={`bar-fill ${count > 0 ? 'bar-fill--crimson' : ''}`}
@@ -376,11 +408,11 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
             })}
           </div>
 
-          <p className="inline-meta-summary mono">
+          {!tactical && <p className="inline-meta-summary mono">
             ♦↔♥ Nhầm đỏ: {activeReport.suitConfusionBreakdown[0]} · ♠↔♣ Nhầm đen:{' '}
             {activeReport.suitConfusionBreakdown[1]} · Chéo màu:{' '}
             {activeReport.suitConfusionBreakdown[2]}
-          </p>
+          </p>}
         </section>
 
         <section
@@ -581,7 +613,7 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
 
       {/* Blindness Notes & Probe Breakdown (Open Hairline Lists) */}
       <div className="editorial-split">
-        <section className="editorial-section" aria-label="Điểm mù chiến thuật">
+        {!tactical && <section className="editorial-section" aria-label="Điểm mù chiến thuật">
           <div className="editorial-header-row">
             <h2 className="editorial-heading">Điểm mù chiến thuật</h2>
             <span className="editorial-meta mono">
@@ -605,7 +637,7 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
               ))}
             </ul>
           )}
-        </section>
+        </section>}
 
         <section className="editorial-section" aria-label="Nhật ký từng Probe">
           <div className="editorial-header-row">
@@ -625,7 +657,7 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
                     aria-hidden="true"
                   />
                   <span className="mono">
-                    {audit.accuracyRatio === 1 ? 'Đúng' : audit.accuracyRatio > 0 ? 'Đúng một phần' : 'Sai'}
+                    {audit.accuracyRatio === 1 ? 'Đúng' : audit.accuracyRatio > 0 ? (tactical ? 'Chấp nhận được' : 'Đúng một phần') : 'Sai'}
                   </span>
                   <span className="editorial-meta">{recallResult(audit.probe)}</span>
                 </div>

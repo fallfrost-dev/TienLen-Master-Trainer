@@ -6,3 +6,4 @@ description = "5-level Tiến Lên memory training engine, random recall probes,
 
 [dependencies]
 tienlen-core = { path = "../tienlen-core" }
+tienlen-ai = { path = "../tienlen-ai" }

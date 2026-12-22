@@ -78,6 +78,8 @@ export interface EngineBridgeState {
   roundScores: [number, number, number, number] | null;
   lastError: string | null;
   queue: Frame[];
+  review?: Extract<TableWorkerResponse,{type:'REVIEW'}>;
+  baseline?:number;
   roundToken: number;
   submitting: boolean;
   benchmarkRunning: boolean;
@@ -242,6 +244,7 @@ export function useEngineBridge(
     >
   >(new Map());
 
+  const restoring = useRef(false);
   const [state, setState] = useState<EngineBridgeState>({
     tableWasmStatus: typeof Worker === 'undefined' ? 'unavailable' : 'loading',
     aiWasmStatus: typeof Worker === 'undefined' ? 'unavailable' : 'loading',
@@ -388,6 +391,10 @@ export function useEngineBridge(
           break;
         case 'TABLE_SNAPSHOT': {
           const snapshot = msg.snapshot;
+          if (restoring.current) {
+            latestSnapshotRef.current = snapshot;
+            restoring.current = false;
+          }
           const offset = latestSnapshotRef.current?.public.eventHistory.length ?? 0;
           const frames: Frame[] = [];
           const animate = motionEnabled.current;
@@ -449,6 +456,9 @@ export function useEngineBridge(
           dispatchBotTurnIfNeeded(resumedSnap);
           break;
         }
+        case 'REVIEW':
+          setState(prev=>({...prev, review:msg}));
+          break;
         case 'ROUND_TERMINAL':
           setState((prev) => ({
             ...prev,
@@ -510,7 +520,7 @@ export function useEngineBridge(
 
     const { port1, port2 } = new MessageChannel();
     tableWorker.postMessage({ type: 'INIT_WASM', wasmUrl, port: port1 }, [port1]);
-    aiWorker.postMessage({ type: 'INIT_WASM', wasmUrl, port: port2 }, [port2]);
+    aiWorker.postMessage({ type: 'INIT_WASM', wasmUrl, port: port2, touch:navigator.maxTouchPoints>0 }, [port2]);
 
     return () => {
       tableWorker.terminate();
@@ -526,6 +536,10 @@ export function useEngineBridge(
       ruleConfig: RuleConfig;
       memoryLevel: MemoryLevel;
       assistanceMode: AssistanceMode;
+      behavior?:import('../utils/behavior.ts').PlayerBehaviorProfile;
+      arena?:boolean;
+      tacticalErrors?:number[];
+      tacticalBalance?: boolean[];
       exactRecall?: boolean;
       cadence: ProbeCadence;
       timerPolicy: TimerPolicy;
@@ -534,6 +548,7 @@ export function useEngineBridge(
     }) => {
       if (!tableWorkerRef.current) return;
       activeRoundTokenRef.current += 1;
+      restoring.current = false;
       latestSnapshotRef.current = null;
       const roundToken = activeRoundTokenRef.current;
       submitted.current = false;
@@ -544,7 +559,7 @@ export function useEngineBridge(
         forensicReport: null,
         roundScores: null,
         lastError: null,
-        roundToken, snapshot: null, queue: [], submitting: false,
+        roundToken, snapshot: null, queue: [], submitting: false, review:undefined, baseline:undefined,
       }));
       tableWorkerRef.current.postMessage({
         type: 'START_ROUND', roundToken,
@@ -680,6 +695,14 @@ export function useEngineBridge(
     activeProbe: frame || !arenaVisible ? null : state.activeProbe,
     forensicReport: frame ? null : state.forensicReport,
     roundScores: frame ? null : state.roundScores,
+    replay(turnIndex:number,shuffle:boolean) {
+      const roundToken=++activeRoundTokenRef.current;
+      restoring.current=true;
+      setState(prev=>({...prev,roundToken,baseline:prev.baseline ?? prev.roundScores?.[0],
+        queue:[],snapshot:null,activeProbe:null,forensicReport:null,roundScores:null,submitting:true}));
+      tableWorkerRef.current?.postMessage({type:'REPLAY',roundToken,turnIndex,
+        seed:shuffle ? (crypto.getRandomValues(new Uint32Array(1))[0] || 1) : 0});
+    },
     startRound,
     submitHumanAction,
     submitProbeAnswer,

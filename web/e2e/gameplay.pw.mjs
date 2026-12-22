@@ -4,9 +4,22 @@ import { test, expect } from '@playwright/test';
 async function open(page, seed) {
   await page.addInitScript(seed => {
     window.seed = seed;
+    window.publicPlays = [];
+    const listening = new WeakSet();
     const send = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function (message, ...args) {
-      if (message.type === 'START_ROUND') message.seed = window.seed;
+      if (message.type === 'START_ROUND') {
+        message.seed = window.seed;
+        window.publicPlays = [];
+        if(!listening.has(this)){
+          listening.add(this);
+          this.addEventListener('message',({data})=>{
+            if(data.type==='TABLE_SNAPSHOT')window.publicPlays = data.snapshot.public.eventHistory
+              .filter(e=>e.type==='ComboPlayed').map(e=>Array.from({length:52},(_,i)=>i)
+              .filter(i=>Math.floor(e.combo.mask/2**i)%2));
+          });
+        }
+      }
       return send.call(this, message, ...args);
     };
   }, seed);
@@ -70,7 +83,9 @@ test('three consecutive bot plays stay visible before input opens', async ({ pag
   await page.locator('.human-hand:not([inert])').waitFor();
   const turns = await page.evaluate(() => window.turns);
   expect(turns.map(t => t.actor)).toEqual(['1','2','3',undefined]);
-  expect(turns.slice(0,3).map(t => t.cards)).toEqual([[0,1],[4,5,0,1],[4,5,0,1,20,21]]);
+  const [left,top,right]=await page.evaluate(()=>window.publicPlays);
+  expect([left.length,top.length,right.length]).toEqual([2,2,2]);
+  expect(turns.slice(0,3).map(t => t.cards)).toEqual([left,[...top,...left],[...top,...left,...right]]);
   const visible = await page.evaluate(() => window.turns.slice(0,3).map((turn,i) =>
     window.turns[i+1].time - window.readable[turn.actor]));
   console.log('All ranks and suits exposed ms', visible);
@@ -301,7 +316,9 @@ test('repeat plays, a six-card cut, passes, flip, then a clean new trick', async
   await expect(page.locator('[data-owner="0"] .trick-group')).toHaveCount(2);
   await expect(page.locator('[data-owner="2"] [data-cut=true][data-latest=true] .playing-card')).toHaveCount(6);
   const ids = await page.locator('.trick-tile').evaluateAll(els=>els.map(e=>e.dataset.tile));
-  expect(ids).toHaveLength(12);
+  const played=await page.evaluate(()=>window.publicPlays.flat());
+  expect(played.length).toBeGreaterThanOrEqual(11);
+  expect(ids.map(Number).sort((a,b)=>a-b)).toEqual(played.sort((a,b)=>a-b));
   for (const [width,height] of [[320,568],[667,375],[393,852]]) {
     await page.setViewportSize({width,height});
     await page.waitForTimeout(180);
@@ -312,17 +329,17 @@ test('repeat plays, a six-card cut, passes, flip, then a clean new trick', async
       })));
     expect(exposed, 'readable cut at '+width).toBe(true);
   }
-  await page.evaluate(() => {
+  await page.evaluate(count => {
     window.flipped = false;
     function sample() {
       const tiles = [...document.querySelectorAll('.trick-tile')];
-      if (tiles.length === 12 && tiles.every(tile =>
+      if (tiles.length === count && tiles.every(tile =>
         tile.firstElementChild.getBoundingClientRect().width < 1 &&
         tile.lastElementChild.getBoundingClientRect().width > 12)) window.flipped = true;
       if (!window.flipped) requestAnimationFrame(sample);
     }
     requestAnimationFrame(sample);
-  });
+  },ids.length);
   await pass.tap();
   await page.locator('[data-phase=collect]').waitFor();
   await page.locator('[data-phase=collect]').waitFor({state:'detached'});
@@ -353,6 +370,7 @@ test('ranked game continues to third, asks strategic questions and keeps placeme
     if (await probe.count()) {
       const title = await page.locator('#probe-modal-title').innerText();
       prompts.push(title);
+      await expect(probe.locator('.probe-eyebrow')).toContainText(/T0[123]/);
       if (/Ai đã về|Hai người nào/.test(title)) {
         expect(await page.locator('.arena-table-stage').getAttribute('data-phase')).toBeNull();
         await expect(probe.locator('.probe-choice')).toHaveCount(4);
@@ -368,7 +386,7 @@ test('ranked game continues to third, asks strategic questions and keeps placeme
       await page.locator('.human-controls .btn--secondary-danger').tap();
     } else if (await pass.isEnabled()) {
       await pass.tap();
-    } else {
+    } else if(await hand.count()) {
       await hand.first().tap({position:{x:9,y:23}});
       await play.tap({timeout:2500});
     }
@@ -380,12 +398,12 @@ test('ranked game continues to third, asks strategic questions and keeps placeme
   expect(order.slice().sort()).toEqual(['An','Bạn','Chương','Đan']);
   expect(prompts.length).toBeGreaterThan(0);
   expect(prompts.length).toBeLessThanOrEqual(2);
-  expect(prompts.every(t=>/tổng cộng|đang cầm|Nếu mở vòng/.test(t))).toBe(true);
+  expect(prompts.every(t=>/tổng cộng|lá lẻ lớn hơn|đủ 4 lá/.test(t))).toBe(true);
   await page.waitForFunction(()=>localStorage.tienlen_master_match_history_v1);
   const events = await page.evaluate(()=>JSON.parse(localStorage.tienlen_master_match_history_v1)[0].report.eventHistory);
   const shown = await page.evaluate(()=>window.turns.filter(t=>t.actor!==undefined).map(t=>Number(t.actor)));
   expect(shown).toEqual(events.filter(e=>['ComboPlayed','Passed'].includes(e.type)).map(e=>e.player));
-  await expect(page.getByText(/Tự do · Điểm bằng độ chính xác/)).toBeVisible();
+  await expect(page.getByText('Độ chính xác ván này')).toBeVisible();
   const finishers = events.filter(e=>e.type==='PlayerFinished').map(e=>['Bạn','Đan','Chương','An'][e.player]);
   expect(finishers).toEqual(order.slice(0,3));
   await page.reload();

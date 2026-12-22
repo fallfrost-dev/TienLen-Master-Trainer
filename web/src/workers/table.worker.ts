@@ -30,12 +30,24 @@ let activeSessionId: number | null = null;
 let activeAssistanceMode: AssistanceMode = 'CombatStandard';
 let lastWasmError = 'WASM Table/Memory engine not initialized yet.';
 
+let behavior: import('../utils/behavior.ts').PlayerBehaviorProfile | undefined;
+let original: number | null = null;
 let roundToken = 0;
 let aiPort: MessagePort;
 let pending: { requestId: string; seat: PlayerId } | null = null;
 
 function post(msg: TableWorkerResponse): void {
   self.postMessage({ ...msg, roundToken });
+  if (msg.type === 'ROUND_TERMINAL' && original !== null && activeSessionId === original && wasmExports) {
+    const start = performance.now();
+    try {
+      const result = JSON.parse(decodeUtf8FromWasm(wasmExports, wasmExports.analyze_game!(original)));
+      if (!result.turns) throw Error(result.error);
+      post({type:'REVIEW', turns:result.turns, elapsed:performance.now()-start});
+    } catch (e) {
+      post({type:'REVIEW', turns:[], elapsed:0, error:String(e)});
+    }
+  }
 }
 
 /**
@@ -104,11 +116,23 @@ async function handle(msg: TableWorkerRequest) {
 
   try {
     switch (msg.type) {
+      case 'REPLAY': {
+        roundToken = msg.roundToken;
+        pending = null;
+        if (original === null) throw Error('Ván gốc đã hết hạn.');
+        const result = JSON.parse(decodeUtf8FromWasm(wasmExports,
+          wasmExports.table_replay!(original,msg.turnIndex,msg.seed)));
+        if (result.error) throw Error(result.error);
+        activeSessionId = result.sessionId;
+        post({type:'TABLE_SNAPSHOT', snapshot:result.snapshot});
+        break;
+      }
       case 'START_ROUND': {
         roundToken = msg.roundToken;
         pending = null;
         activeSessionId = null;
         activeAssistanceMode = msg.assistanceMode;
+        behavior = msg.behavior;
         const { ptr, len } = encodeUtf8ToWasm(wasmExports, msg);
         const sessionPtr = wasmExports.table_create_session!(ptr, len);
         if (wasmExports.dealloc) wasmExports.dealloc(ptr, len);
@@ -121,7 +145,7 @@ async function handle(msg: TableWorkerRequest) {
           post({ type: 'ERROR', message: decoded.error });
           return;
         }
-        activeSessionId = decoded.sessionId;
+        original = activeSessionId = decoded.sessionId;
         post({ type: 'TABLE_SNAPSHOT', snapshot: decoded.snapshot });
         if (
           decoded.snapshot.engineStatus === 'Terminal' &&
@@ -161,7 +185,7 @@ async function handle(msg: TableWorkerRequest) {
           if (view.public.currentTurn !== seat || !view.legalActions.length) continue;
           pending = { requestId: msg.requestId, seat };
           aiPort.postMessage({
-            type: 'CHOOSE_ACTION', requestId: msg.requestId, view,
+            type: 'CHOOSE_ACTION', behavior, requestId: msg.requestId, view,
             style: TABLE_SEATS[seat].archetype, budgetMs: msg.budgetMs,
           });
           return;
@@ -198,6 +222,9 @@ async function handle(msg: TableWorkerRequest) {
             type: 'PROBE_TRIGGERED',
             probe: sanitizeProbeForMode(stepResult.triggeredProbe, activeAssistanceMode),
           });
+        }
+        if (!stepResult.terminal && msg.type==='SUBMIT_HUMAN_ACTION' && activeSessionId===original) {
+          wasmExports.scan_latest?.(activeSessionId);
         }
         if (stepResult.terminal) {
           post({

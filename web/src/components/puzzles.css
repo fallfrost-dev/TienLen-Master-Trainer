@@ -1,0 +1,36 @@
+.puzzles select {
+  color: var(--accent-brass);
+  background-color: transparent;
+  font-size: 16px;
+  border: 0;
+  min-height: 44px;
+  max-width: 100%;
+  align-self: flex-start;
+}
+.puzzles option { background: #10372f; }
+.puzzles p, .puzzles [role=status] { margin: 0; line-height: 1.6; }
+.puzzle-hand, .puzzle-options, .puzzle-nav { display: flex; flex-wrap: wrap; gap: 6px; }
+.puzzle-hand span {
+  font: 700 16px var(--font-card);
+  background: var(--card-ivory);
+  color: var(--card-ink-black);
+  box-shadow: var(--card-shadow);
+  border-radius: var(--radius-card);
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 52px;
+}
+.puzzle-hand span[data-red=true] { color: var(--card-ink-red); }
+.puzzle-nav { justify-content: space-between; }
+.puzzles button { min-height: 44px; }
+.puzzle-options button {
+  border-radius: var(--radius-pill);
+  background: var(--accent-brass-dim);
+  color: var(--accent-brass);
+  padding: 8px 16px;
+  border: 0;
+}
+.puzzle-options button[aria-pressed=true] { background: var(--accent-crimson-dim); color: var(--text-primary); }
+.puzzle-options button[data-answer=true] { background: var(--accent-jade); color: var(--accent-brass-ink); opacity: 1; }
+.puzzles strong { color: var(--accent-jade); }

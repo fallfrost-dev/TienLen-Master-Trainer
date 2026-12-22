@@ -1,4 +1,14 @@
 pub mod json;
+#[cfg(target_arch="wasm32")]
+fn expired()->bool {
+    #[link(wasm_import_module="env")]
+    extern "C" {fn budget_expired()->i32;}
+    // Imported from the worker clock, without shared memory or wall-clock timestamps.
+    unsafe {budget_expired()!=0}
+}
+
+mod review;
+pub use review::{analyze_game, table_replay};
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -25,6 +35,8 @@ static SESSIONS: Mutex<BTreeMap<u32, TableSession>> = Mutex::new(BTreeMap::new()
 static NEXT_SESSION_ID: Mutex<u32> = Mutex::new(1);
 
 struct TableSession {
+    turns: Vec<review::TurnSnapshot>,
+    arena: bool,
     game: GameState,
     memory: MemoryEngine,
     human_seat: PlayerId,
@@ -118,6 +130,20 @@ pub extern "C" fn ai_choose_action_json(
         }
 
         let mut ai = MasterAi::new(cfg);
+        #[cfg(target_arch="wasm32")]
+        if json.get("mobile").and_then(Json::as_bool)==Some(true){ai.set_stop_check(expired);}
+        if let Some(p)=json.get("behavior"){
+            let rate=|name:&str|p.get(name).and_then(Json::as_f32).unwrap_or(0.5).clamp(0.,1.);
+            ai.profile=tienlen_ai::behavior::PlayerBehaviorProfile{
+                games_played:p.get("games_played").and_then(Json::as_u64).unwrap_or(0) as u32,
+                pig_hold_tendency:rate("pig_hold_tendency"),
+                bomb_trap_tendency:rate("bomb_trap_tendency"),
+                combo_break_rate:rate("combo_break_rate"),
+                early_tempo_aggression:rate("early_tempo_aggression"),
+                endgame_pair_bias:rate("endgame_pair_bias"),
+                bluff_pass_rate:rate("bluff_pass_rate"),
+            };
+        }
         let (action, stats) = ai.choose_action_with_stats(&view);
 
         let mut out = String::with_capacity(512);
@@ -214,15 +240,26 @@ pub extern "C" fn table_create_session(ptr: *const u8, len: usize) -> *const u8 
         };
 
         let init_hand = game.ai_view(human_seat).my_hand;
-        let memory = MemoryEngine::new(mem_cfg, human_seat, init_hand)
+        let mut memory = MemoryEngine::new(mem_cfg, human_seat, init_hand)
             .map_err(|e| format!("{e:?}"))?;
 
+        memory.scheduler.tactical_errors = std::array::from_fn(|i| {
+            json.get("tacticalErrors").and_then(Json::as_arr).and_then(|a| a.get(i))
+                .and_then(Json::as_u64).unwrap_or(0).min(u32::MAX as u64) as u32
+        });
+        if let Some(history) = json.get("tacticalBalance").and_then(Json::as_arr) {
+            for answer in history.iter().filter_map(Json::as_bool) {
+                memory.scheduler.information_gain.record(answer);
+            }
+        }
         let mut next_id_guard = NEXT_SESSION_ID.lock().unwrap();
         let session_id = *next_id_guard;
         *next_id_guard = session_id.wrapping_add(1).max(1);
         drop(next_id_guard);
 
         let mut session = TableSession {
+            turns: Vec::new(),
+            arena: json.get("arena").and_then(Json::as_bool).unwrap_or(false),
             game,
             memory,
             human_seat,
@@ -249,7 +286,10 @@ pub extern "C" fn table_create_session(ptr: *const u8, len: usize) -> *const u8 
         encode_human_snapshot(&mut out, &session);
         out.push('}');
 
-        SESSIONS.lock().unwrap().insert(session_id, session);
+        // A worker owns one round plus its latest branch.
+        let mut sessions = SESSIONS.lock().unwrap();
+        sessions.clear();
+        sessions.insert(session_id, session);
         Ok(out)
     })();
 
@@ -301,21 +341,29 @@ pub extern "C" fn table_apply_action(session_id: u32, ptr: *const u8, len: usize
             }
         }
 
+        let snapshot = (session.game.current_turn() == session.human_seat)
+            .then(|| review::TurnSnapshot::capture(&session.game, action));
         session
             .game
             .step(action)
             .map_err(|e| format!("illegal move: {e:?}"))?;
 
+        if let Some(turn) = snapshot {
+            session.turns.push(turn);
+        }
         let hv = session.game.ai_view(session.human_seat);
-        let probe_dec = session.memory.step(
-            &LiveMemoryInput {
+        let input = LiveMemoryInput {
                 human_seat: session.human_seat,
                 my_hand: hv.my_hand,
                 public: &hv.public,
                 now_ms,
-            },
-            session.user_profile.as_ref(),
-        );
+            };
+        let probe_dec = if session.arena {
+            session.memory.ledger.sync(&input);
+            tienlen_memory::ProbeDecision::None
+        } else {
+            session.memory.step(&input, session.user_profile.as_ref())
+        };
 
         let mut triggered_probe: Option<ProbeInstance> = None;
         if let tienlen_memory::ProbeDecision::Trigger(p) = probe_dec {
@@ -406,7 +454,7 @@ pub extern "C" fn table_submit_probe(session_id: u32, ptr: *const u8, len: usize
         if session.assistance_mode == AssistanceMode::DrillFocused {
             let (acc, _) = score_probe(&probe, ans.as_ref(), latency_ms, timed_out);
             let cls = classify_probe_error(&probe, ans.as_ref(), timed_out, acc);
-            let is_correct = (acc - 1.0).abs() < 1e-6;
+            let is_correct = (acc - 1.0).abs() < 1e-6 || (matches!(probe.payload, ProbePayload::Tactical { code: 9, .. }) && acc >= 0.8);
             out.push_str(",\"immediateFeedback\":{\"isCorrect\":");
             out.push_str(if is_correct { "true" } else { "false" });
             out.push_str(",\"expected\":");
@@ -1193,6 +1241,16 @@ fn encode_probe_payload(out: &mut String, payload: &ProbePayload) {
         }
         ProbePayload::OwnerAttribution { card_id } => {
             let _ = write!(out, "{{\"type\":\"OwnerAttribution\",\"cardId\":{card_id}}}");
+        }
+        ProbePayload::Tactical { code, prompt, options, .. } => {
+            let _ = write!(out, "{{\"type\":\"Tactical\",\"code\":{code},\"prompt\":");
+            push_json_str(out, prompt);
+            out.push_str(",\"options\":[");
+            for (i, option) in options.iter().enumerate() {
+                if i > 0 { out.push(','); }
+                push_json_str(out, option);
+            }
+            out.push_str("]}");
         }
         ProbePayload::CanBeat { target } => {
             out.push_str("{\"type\":\"CanBeat\",\"target\":");

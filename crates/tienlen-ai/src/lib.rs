@@ -7,11 +7,14 @@
 
 pub mod baselines;
 pub mod belief;
+pub mod behavior;
 pub mod decomp;
 pub mod endgame;
 pub mod ismcts;
 pub mod params;
+pub mod review;
 pub mod sim;
+mod threat;
 
 pub use baselines::{
     pick_heuristic_view_action, FlatPimcBot, GreedyLowestBot, HeuristicDecompBot, RandomBot,

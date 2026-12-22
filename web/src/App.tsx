@@ -1,4 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {loadBehavior,updateBehavior,behaviorKey} from './utils/behavior.ts';
+import { Review } from './components/Review.tsx';
+import { Puzzles } from './components/Puzzles.tsx';
+import { saveBlunders } from './utils/puzzles.ts';
 import { DrillsAndRulesPanel } from './components/DrillsAndRulesPanel.tsx';
 import { ForensicLab } from './components/ForensicLab.tsx';
 import { MemoryProbeModal } from './components/MemoryProbeModal.tsx';
@@ -225,14 +229,24 @@ export const App: React.FC = () => {
     };
   }, []);
 
+  const [arena,setArena] = useState<'Master450'|'Deep1000'>();
+  const [saved,setSaved] = useState(true);
   const engine = useEngineBridge(
-    aiBudget, playbackMs, activeTab === 'arena' && !settingsOpen && !previewProbe, motion,
+    arena ?? aiBudget, playbackMs, activeTab === 'arena' && !settingsOpen && !previewProbe, motion,
   );
 
   useEffect(() => {
     if (engine.forensicReport) cue('end');
   }, [engine.forensicReport, cue]);
 
+  useEffect(()=>{
+    if(engine.forensicReport && engine.baseline===undefined && engine.review && !engine.review.error){
+      const turns=engine.review.turns;
+      setSaved(saveBlunders(turns));
+      try {localStorage.setItem(behaviorKey,JSON.stringify(updateBehavior(loadBehavior(),turns)));}
+      catch {setSaved(false);}
+    }
+  },[engine.review,engine.forensicReport,engine.baseline]);
   const hudContract = useMemo(
     () =>
       engine.snapshot?.hudContract ??
@@ -259,8 +273,9 @@ export const App: React.FC = () => {
       lastProcessedReportRef.current !== engine.forensicReport
     ) {
       lastProcessedReportRef.current = engine.forensicReport;
+      if(engine.baseline !== undefined) {setActiveTab('forensic'); return;}
       const scores = engine.roundScores ?? [0, 0, 0, 0];
-      setProfile((prev) => {
+      if (!arena) setProfile((prev) => {
         const updated = updateProfileFromReport(prev, engine.forensicReport!);
         saveUserMemoryProfile(updated);
         return updated;
@@ -291,7 +306,8 @@ export const App: React.FC = () => {
   };
 
   const handleStartRound = useCallback(
-    (drillArchetype?: DrillArchetype) => {
+    (drillArchetype?: DrillArchetype, mode?:'Master450'|'Deep1000') => {
+      setArena(mode);
       const seed =
         (Date.now() ^ Math.floor(Math.random() * 0xffff_ffff)) >>> 0;
       setPreviewProbe(null);
@@ -308,6 +324,9 @@ export const App: React.FC = () => {
         cadence,
         timerPolicy,
         drillArchetype,
+        arena:!!mode, behavior:loadBehavior(),
+        tacticalErrors:profile.tactical?.errors,
+        tacticalBalance: profile.tactical?.balance ?? [],
         userProfile: profile,
       });
       setActiveTab('arena');
@@ -536,9 +555,14 @@ export const App: React.FC = () => {
           hidden={activeTab !== 'forensic'}
         >
           <ForensicLab
+            progress={profile.tactical}
             report={engine.forensicReport}
             matchHistory={matchHistory}
-          />
+          >
+            {engine.forensicReport && <Review review={engine.review} saved={saved}
+              score={engine.roundScores?.[0]} baseline={engine.baseline}
+              replay={(i,shuffle)=>{engine.replay(i,shuffle); setActiveTab('arena');}} />}
+          </ForensicLab>
         </div>
 
         <div
@@ -549,6 +573,18 @@ export const App: React.FC = () => {
           hidden={activeTab !== 'drills'}
         >
           <DrillsAndRulesPanel
+            children={<>
+              <section className="editorial-section">
+                <h2 className="editorial-heading">Grandmaster Arena</h2>
+                <p>Đấu với Đan, Chương và An. Không ngắt ván để hỏi bài. Xem lại các quyết định khi kết thúc.</p>
+                <div style={{display:'flex',gap:12,flexWrap:'wrap'}}>
+                  {(['Master450','Deep1000'] as const).map(m=><button key={m} disabled={!wasmReady}
+                    className="btn btn--secondary" onClick={()=>handleStartRound(undefined,m)}>
+                    {m==='Master450'?'Master 450':'Deep 1000'}</button>)}
+                </div>
+              </section>
+              <Puzzles key={matchHistory.length}/>
+            </>}
             viewMode="drills"
             memoryLevel={memoryLevel}
             assistanceMode={assistanceMode}
@@ -628,8 +664,8 @@ export const App: React.FC = () => {
         onPreviewSampleProbe={() => {
           setPreviewAck(null);
           setPreviewProbe(exactRecall ? { ...SAMPLE_PROBE_PREVIEW } : {
-            ...SAMPLE_PROBE_PREVIEW, kind: 'UnseenCountRecall',
-            payload: { type: 'UnseenRankCount', rank: 12 }, timeoutMs: 5000,
+            ...SAMPLE_PROBE_PREVIEW, kind: 'DeadCardInference',
+            payload: { type: 'Tactical', code: 1, prompt: 'Các đối thủ còn tổng cộng bao nhiêu lá 2?', options: [] }, timeoutMs: 5000,
           });
           setActiveTab('arena');
         }}

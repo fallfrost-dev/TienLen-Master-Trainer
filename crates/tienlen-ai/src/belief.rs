@@ -29,7 +29,7 @@ pub struct BeliefModel {
     pub forced_3s_seat: Option<usize>,
     pub forbidden_1card: [u64; 4],
     pub log_odds: [[f32; 52]; 4],
-    exp_weights: [[f64; 52]; 4],
+    pub(crate) exp_weights: [[f64; 52]; 4],
     combo_passes: Vec<ComboPassEvent>,
     pub gibbs_temp: f32,
     pub use_inference: bool,
@@ -466,6 +466,8 @@ impl BeliefModel {
             if could_beat_combo(h_then, ev.prev_combo) {
                 let w = match ev.prev_combo.kind {
                     ComboKind::Pair if rank_of(ev.prev_combo.high_card) == 12 => -2.0,
+                    ComboKind::Pair if (3..=4).contains(&h_then.count_ones())
+                        && (4..=9).contains(&rank_of(ev.prev_combo.high_card)) => -1.5 * ev.urgency,
                     ComboKind::Pair => -0.75 * ev.urgency,
                     ComboKind::Triple => -1.35 * ev.urgency,
                     ComboKind::Straight(_) => -0.80 * ev.urgency,
