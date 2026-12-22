@@ -191,7 +191,7 @@ pub fn score_probe(
     let Some(ans) = user_answer else {
         return (0.0, 0.0);
     };
-    if timed_out && ans.is_empty_selection() {
+    if timed_out && unanswered(&probe.payload, ans) {
         return (0.0, 0.0);
     }
 
@@ -250,6 +250,16 @@ pub fn score_probe(
     };
 
     (acc, acc * speed_factor)
+}
+
+#[inline]
+fn unanswered(payload: &ProbePayload, answer: &ProbeAnswer) -> bool {
+    // The client sends None for an untouched question, including on timeout.
+    // An explicit "no suits left" is a valid response even at the deadline.
+    answer.is_empty_selection() && !matches!(
+        (payload, answer),
+        (ProbePayload::MissingSuit { polarity: crate::QueryPolarity::Unseen, .. }, ProbeAnswer::SuitMask(0))
+    )
 }
 
 #[inline]
@@ -342,7 +352,7 @@ pub fn classify_probe_error(
     }
 
     let is_empty_timeout =
-        user_answer.is_none() || (timed_out && user_answer.is_some_and(|a| a.is_empty_selection()));
+        user_answer.is_none() || (timed_out && user_answer.is_some_and(|a| unanswered(&probe.payload, a)));
     if is_empty_timeout {
         let mut sec = Vec::new();
         if payload_targets_pig(&probe.payload) {

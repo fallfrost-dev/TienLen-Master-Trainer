@@ -624,7 +624,9 @@ fn test_5_exact_6_class_error_taxonomy_and_subtags() {
     assert_eq!(c.primary_error, Some(MemoryErrorKind::PhantomCardRecall));
     assert_eq!(c.phantom_detail, Some(PhantomDetail::FalsePlayed));
 
-    let c = classify_probe_error(&q_red, Some(&ProbeAnswer::SuitMask(0)), true, 0.0);
+    let explicit = classify_probe_error(&q_red, Some(&ProbeAnswer::SuitMask(0)), true, 0.0);
+    assert_eq!(explicit.phantom_detail, Some(PhantomDetail::FalsePlayed));
+    let c = classify_probe_error(&q_red, None, true, 0.0);
     assert_eq!(c.primary_error, Some(MemoryErrorKind::PhantomCardRecall));
     assert_eq!(c.phantom_detail, Some(PhantomDetail::TimedOutEmpty));
 
@@ -983,4 +985,18 @@ fn ranked_finish_questions_follow_public_placements_and_respect_cooldowns() {
         assert!(memory.scheduler.probes_fired <= config.cadence.max_probes_per_round() + stages.len() as u16);
     }
     assert_eq!(seen, [true; 3]);
+}
+
+#[test]
+fn exhausted_twos_are_distinct_from_no_response() {
+    let probe = make_probe(
+        ProbePayload::MissingSuit { rank: 12, polarity: QueryPolarity::Unseen },
+        ProbeAnswer::SuitMask(0),
+        7000,
+    );
+    let none_left = ProbeAnswer::SuitMask(0);
+    assert_eq!(score_probe(&probe, Some(&none_left), 500, false), (1.0, 1.0));
+    assert_eq!(score_probe(&probe, Some(&none_left), 7000, true), (1.0, 0.5));
+    assert_eq!(score_probe(&probe, None, 7000, true), (0.0, 0.0));
+    assert_eq!(score_probe(&probe, Some(&ProbeAnswer::SuitMask(1)), 500, false).0, 0.0);
 }

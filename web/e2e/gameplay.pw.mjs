@@ -398,3 +398,23 @@ test('existing count-cards choice survives upgrade and the opening selector save
   await page.reload();
   await expect(mode).toHaveValue('NhatNhiBaBet');
 });
+
+test('unseen suits require an explicit choice including no cards left', async ({page}) => {
+  await page.goto('./');
+  await page.locator('[aria-label="Cấu hình"]').tap();
+  await page.getByText('Xem thử',{exact:true}).tap();
+  const dialog = page.locator('.probe-dialog[open]');
+  const none = dialog.getByText('Không còn lá nào',{exact:true});
+  const confirm = dialog.getByText('Xác nhận',{exact:true});
+  const spades = dialog.getByRole('button',{name:/Bích/});
+  await expect(confirm).toBeDisabled();
+  await none.tap();
+  await expect(none).toHaveAttribute('aria-pressed','true');
+  await spades.tap();
+  await expect(none).toHaveAttribute('aria-pressed','false');
+  await spades.tap();
+  await expect(confirm).toBeDisabled();
+  await none.tap();
+  await confirm.tap();
+  await expect(dialog).toHaveCount(0);
+});

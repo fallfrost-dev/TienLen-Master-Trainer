@@ -108,6 +108,24 @@ describe('Minimalist UI Workspaces & Accessibility Tests', () => {
     expect(submitBtn).toBeDisabled();
   });
 
+  it('submits zero only when the player explicitly chooses no suits left', () => {
+    const probe: ProbeInstance = {
+      probeId: 78, kind: 'MissingSuitRecall', firedAtEventSeq: 50,
+      lastRelevantEventSeq: 48, playedCardsAtFire: 40, window: 'TrickBoundary',
+      payload: { type: 'MissingSuit', rank: 12, polarity: 'Unseen' }, timeoutMs: 7000,
+    };
+    const onSubmit = vi.fn();
+    render(<MemoryProbeModal probe={probe} memoryLevel={1} assistanceMode="CombatStandard"
+      timerPolicy={{ type: 'UntimedPractice' }} strictBlindProbeHand={false} onSubmit={onSubmit} />);
+    const confirm = screen.getByRole('button', { name: /Xác nhận/i });
+    expect(confirm).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: /Bích/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Không còn lá nào' }));
+    expect(screen.getByRole('button', { name: /Bích/i })).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(confirm);
+    expect(onSubmit).toHaveBeenCalledWith(78, { type: 'SuitMask', suitMask: 0 }, expect.any(Number), false);
+  });
+
   it('accepts exactly two remaining players including the human seat', () => {
     const probe: ProbeInstance = {
       probeId: 99, kind: 'FinishRecall', firedAtEventSeq: 54,

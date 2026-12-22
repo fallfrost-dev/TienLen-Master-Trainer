@@ -117,7 +117,9 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
   const pausedAt = useRef<number | null>(null);
   const submittedRef = useRef<boolean>(false);
 
-  const [suitMask, setSuitMask] = useState<number>(0);
+  // null = no response. Zero is a deliberate choice, never a default.
+  const [suitMask, setSuitMask] = useState<number | null>(null);
+  const toggleSuit = (bit: number) => setSuitMask(m => ((m ?? 0) ^ bit) || null);
   const [countVal, setCountVal] = useState<number | null>(null);
   const [bombKindsMask, setBombKindsMask] = useState<number>(0);
   const [cutterSeat, setCutterSeat] = useState<PlayerId | null>(null);
@@ -140,7 +142,7 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
     pausedAt.current = document.hidden ? openedAtRef.current : null;
     submittedRef.current = false;
     setSubmitted(false);
-    setSuitMask(0);
+    setSuitMask(null);
     setCountVal(null);
     setBombKindsMask(0);
     setCutterSeat(null);
@@ -202,7 +204,7 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
     const p = probe.payload;
     switch (p.type) {
       case 'MissingSuit':
-        return { type: 'SuitMask', suitMask };
+        return suitMask === null ? null : { type: 'SuitMask', suitMask };
       case 'UnseenRankCount':
       case 'OpponentCardCount':
         return countVal !== null ? { type: 'Count', count: countVal } : null;
@@ -295,10 +297,8 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
     if (!probe || submitted) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (probe.payload.type === 'MissingSuit') {
-        if (e.key === '1') setSuitMask((m) => m ^ 1);
-        if (e.key === '2') setSuitMask((m) => m ^ 2);
-        if (e.key === '3') setSuitMask((m) => m ^ 4);
-        if (e.key === '4') setSuitMask((m) => m ^ 8);
+        if (/^[1-4]$/.test(e.key)) toggleSuit(1 << (Number(e.key) - 1));
+        if (e.key === '0' && probe.payload.polarity === 'Unseen') setSuitMask(0);
       }
       if (e.key === 'Enter' && currentAnswer !== null) {
         e.preventDefault();
@@ -328,7 +328,7 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
           <div className="probe-grid probe-grid--cols-2" role="group" aria-label="Chọn chất">
             {([0, 1, 2, 3] as Suit[]).map((suit, idx) => {
               const bit = 1 << suit;
-              const pressed = (suitMask & bit) !== 0;
+              const pressed = ((suitMask ?? 0) & bit) !== 0;
               return (
                 <button
                   key={suit}
@@ -336,7 +336,7 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
                   className="probe-choice"
                   aria-pressed={pressed}
                   disabled={submitted}
-                  onClick={() => setSuitMask((m) => m ^ bit)}
+                  onClick={() => toggleSuit(bit)}
                 >
                   <span style={{ color: suit >= 2 ? 'var(--accent-crimson-ink)' : undefined }}>
                     <SuitIcon suit={suit} size={15} />
@@ -346,6 +346,12 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
                 </button>
               );
             })}
+            {p.polarity === 'Unseen' && (
+              <button type="button" className="probe-choice" style={{ gridColumn: '1 / -1' }}
+                aria-pressed={suitMask === 0} disabled={submitted} onClick={() => setSuitMask(0)}>
+                Không còn lá nào
+              </button>
+            )}
           </div>
         );
 
