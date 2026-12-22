@@ -30,12 +30,23 @@ let activeSessionId: number | null = null;
 let activeAssistanceMode: AssistanceMode = 'CombatStandard';
 let lastWasmError = 'WASM Table/Memory engine not initialized yet.';
 
+let original: number | null = null;
 let roundToken = 0;
 let aiPort: MessagePort;
 let pending: { requestId: string; seat: PlayerId } | null = null;
 
 function post(msg: TableWorkerResponse): void {
   self.postMessage({ ...msg, roundToken });
+  if (msg.type === 'ROUND_TERMINAL' && original !== null && activeSessionId === original && wasmExports) {
+    const start = performance.now();
+    try {
+      const result = JSON.parse(decodeUtf8FromWasm(wasmExports, wasmExports.analyze_game!(original)));
+      if (!result.turns) throw Error(result.error);
+      post({type:'REVIEW', turns:result.turns, elapsed:performance.now()-start});
+    } catch (e) {
+      post({type:'REVIEW', turns:[], elapsed:0, error:String(e)});
+    }
+  }
 }
 
 /**
@@ -104,6 +115,17 @@ async function handle(msg: TableWorkerRequest) {
 
   try {
     switch (msg.type) {
+      case 'REPLAY': {
+        roundToken = msg.roundToken;
+        pending = null;
+        if (original === null) throw Error('Ván gốc đã hết hạn.');
+        const result = JSON.parse(decodeUtf8FromWasm(wasmExports,
+          wasmExports.table_replay!(original,msg.turnIndex,msg.seed)));
+        if (result.error) throw Error(result.error);
+        activeSessionId = result.sessionId;
+        post({type:'TABLE_SNAPSHOT', snapshot:result.snapshot});
+        break;
+      }
       case 'START_ROUND': {
         roundToken = msg.roundToken;
         pending = null;
@@ -121,7 +143,7 @@ async function handle(msg: TableWorkerRequest) {
           post({ type: 'ERROR', message: decoded.error });
           return;
         }
-        activeSessionId = decoded.sessionId;
+        original = activeSessionId = decoded.sessionId;
         post({ type: 'TABLE_SNAPSHOT', snapshot: decoded.snapshot });
         if (
           decoded.snapshot.engineStatus === 'Terminal' &&

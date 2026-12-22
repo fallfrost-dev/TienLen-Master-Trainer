@@ -29,6 +29,7 @@ import { StoredMatchRecord } from '../utils/storage.ts';
 import {rollingRating, TACTICAL_ERRORS} from '../utils/tactical.ts';
 
 export interface ForensicLabProps {
+  children?: React.ReactNode;
   progress?: TacticalProgress;
   report: MatchForensicReport | null;
   matchHistory?: StoredMatchRecord[];
@@ -64,6 +65,7 @@ function recallResult({payload: p, expected: a, kind}: ProbeInstance): string {
 const SUIT_ORDER: Suit[] = [0, 1, 2, 3];
 
 export const ForensicLab: React.FC<ForensicLabProps> = ({
+  children,
   report,
   matchHistory = [], progress,
 }) => {
@@ -189,6 +191,7 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
   if (!activeReport) {
     return (
       <div className="workspace-container">
+      {children}
         {renderHistoryBar()}
         <section className="empty-dossier">
           <span className="report-emblem" aria-hidden="true">♣</span>
@@ -250,6 +253,7 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
 
   return (
     <div className="workspace-container">
+      {!selectedHistoryRecord && children}
       {renderHistoryBar()}
 
       {!report && !selectedHistoryRecord && showSample ? (

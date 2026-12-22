@@ -11,7 +11,7 @@ use crate::decomp::{
 use crate::endgame::{solve_root_endgame, EndgameSolver};
 use crate::params::{AiConfig, AiParams, AiRootMoveEval, AiSearchStats, BotArchetype, SolverKind};
 use crate::sim::SimState;
-use crate::threat::{self,BotPolicy,ThreatSolver};
+use crate::threat::{self,BotPolicy,TableSignals};
 
 #[derive(Clone, Debug)]
 struct EdgeStats {
@@ -200,7 +200,7 @@ impl MasterAi {
             &mut canon_root,
         );
 
-        let threat = ThreatSolver::estimate(view, belief, &mut self.rng.clone());
+        let threat = TableSignals::estimate(view, belief, &mut self.rng.clone(), self.modules & 2 != 0);
         if self.modules & 1 != 0 { threat::prune_dominated_moves(view,&mut canon_root,&threat); }
         if canon_root.len() == 1 {
             let act = canon_root.as_slice()[0].to_action();

@@ -8,7 +8,7 @@ use tienlen_core::{
 };
 
 #[derive(Default)]
-pub struct ThreatSolver {
+pub struct TableSignals {
     pub active: bool,
     pub bomb: f32,
     pub shapes: [[f32; 6]; 4],
@@ -24,8 +24,8 @@ fn shape(hand: CardMask) -> Option<usize> {
         _ => None,
     }
 }
-impl ThreatSolver {
-    pub fn estimate(v: &AiView, b: &BeliefModel, rng: &mut Xoshiro256PlusPlus) -> Self {
+impl TableSignals {
+    pub fn estimate(v: &AiView, b: &BeliefModel, rng: &mut Xoshiro256PlusPlus, solve_shapes: bool) -> Self {
         let mut t = Self {
             active: v.public.hand_counts.iter().any(|&n| n > 0 && n <= 5),
             ..Default::default()
@@ -44,8 +44,8 @@ impl ThreatSolver {
                 if s == v.viewer.index() {
                     continue;
                 }
-                if let Some(i) = shape(*h) {
-                    t.shapes[s][i] += 1. / 32.;
+                if solve_shapes {
+                    if let Some(i) = shape(*h) { t.shapes[s][i] += 1. / 32.; }
                 }
                 bomb |= has_quad_in_mask(h.0) || has_consec_pairs_in_mask(h.0, 3);
             }
@@ -59,7 +59,7 @@ fn splits(v: &AiView, m: PackedMove) -> bool {
  ((rank_mask(rank_of(c.high_card))&v.my_hand.0).count_ones()>1 ||
  v.legal_actions.iter().any(|a|matches!(a,tienlen_core::Action::Play(other) if matches!(other.kind,ComboKind::Straight(4..)) && other.mask.0&c.mask.0!=0))))
 }
-pub fn prune_dominated_moves(v: &AiView, moves: &mut MoveList, t: &ThreatSolver) {
+pub fn prune_dominated_moves(v: &AiView, moves: &mut MoveList, t: &TableSignals) {
     if t.active || v.my_hand.len() == 13 || moves.len() < 2 {
         return;
     }
@@ -136,7 +136,7 @@ impl BotPolicy for BotArchetype {
 pub fn adjust(
     modules: u8,
     v: &AiView,
-    t: &ThreatSolver,
+    t: &TableSignals,
     style: BotArchetype,
     candidates: &[(PackedMove, Option<u8>)],
     priors: &mut [f32; 64],

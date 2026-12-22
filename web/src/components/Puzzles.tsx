@@ -57,7 +57,7 @@ export function Puzzles() {
       </option>)}
     </select>
     {puzzle ? <>
-      <Attempt puzzle={puzzle} key={topic + '-' + index + puzzle.hand}/>
+      <Attempt puzzle={puzzle} key={topic + '-' + index + puzzle.hand + JSON.stringify(puzzle.options)}/>
       <div className="puzzle-nav">
         <button className="btn-link" type="button" disabled={!index} onClick={() => setIndex(index - 1)}>Thế trước</button>
         <button className="btn-link" type="button" onClick={() => {

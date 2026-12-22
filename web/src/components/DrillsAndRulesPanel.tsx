@@ -18,6 +18,7 @@ import { MobileHandLayout, StoredMatchRecord } from '../utils/storage.ts';
 import { DeviceBenchmarkReport } from '../workers/useEngineBridge.ts';
 
 export interface DrillsAndRulesPanelProps {
+  children?: React.ReactNode;
   viewMode?: 'drills' | 'all';
   memoryLevel: MemoryLevel;
   assistanceMode: AssistanceMode;
@@ -89,6 +90,7 @@ const DRILL_INFO: Record<
 };
 
 export const DrillsAndRulesPanel: React.FC<DrillsAndRulesPanelProps> = ({
+  children,
   viewMode = 'all',
   memoryLevel,
   assistanceMode,
@@ -145,6 +147,7 @@ export const DrillsAndRulesPanel: React.FC<DrillsAndRulesPanelProps> = ({
 
   return (
     <div className="workspace-container">
+      {children}
       {/* Top Focus Header */}
       <section className="editorial-section" aria-label="Chọn 5 cấp độ trí nhớ">
         <div className="editorial-header-row">

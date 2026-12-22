@@ -675,10 +675,17 @@ export interface HumanTableSnapshot {
   fullDealHands: [CardMask, CardMask, CardMask, CardMask] | null;
 }
 
+export interface ReviewTurn {
+  turnIndex:number; view:AiView; playerMove:Action; bestMove:Action; evLoss:number;
+  severity:'Good'|'Inaccuracy'|'Mistake'|'Blunder';
+  reasons:{code:string;before:number;after:number;threatSeat:number;threatCards:number;bombProb:number}[];
+  winProbBefore:number; winProbAfter:number; deep:boolean;
+}
 export type TableWorkerRequest =
+  | { type: 'REPLAY'; roundToken:number; turnIndex:number; seed:number }
   | { type: 'INIT_WASM'; wasmUrl: string; port: MessagePort }
   | {
-      type: 'START_ROUND';
+      type: 'START_ROUND'; arena?:boolean; tacticalErrors?:number[];
       roundToken: number;
       seed: number;
       ruleConfig: RuleConfig;
@@ -712,6 +719,7 @@ export type TableWorkerRequest =
   | { type: 'GET_FORENSIC_REPORT' };
 
 export type TableWorkerResponse = { roundToken?: number } & (
+  | { type:'REVIEW'; turns:ReviewTurn[]; elapsed:number; error?:string }
   | { type: 'READY'; version: string }
   | { type: 'WASM_UNAVAILABLE'; error: string; wasmUrl: string }
   | { type: 'TABLE_SNAPSHOT'; snapshot: HumanTableSnapshot }

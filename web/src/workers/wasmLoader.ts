@@ -10,6 +10,8 @@ export interface TienLenWasmExports {
   alloc?: (size: number) => number;
   dealloc?: (ptr: number, size: number) => void;
   ai_choose_action_json?: (ptr: number, len: number, budgetMs: number, style: number) => number;
+  analyze_game?: (id:number)=>number;
+  table_replay?: (id:number,index:number,seed:number)=>number;
   table_create_session?: (ptr: number, len: number) => number;
   table_apply_action?: (sessionId: number, ptr: number, len: number) => number;
   table_submit_probe?: (sessionId: number, ptr: number, len: number) => number;

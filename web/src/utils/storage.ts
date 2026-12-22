@@ -615,6 +615,7 @@ export async function resetAllLocalProgress(): Promise<{
   preferences: AppPreferences;
   matchHistory: StoredMatchRecord[];
 }> {
+  try { localStorage.removeItem('tienlen.blunders.v1'); } catch { /* unavailable */ }
   const zeroProfile: UserMemoryProfile = {
     totalMatches: 0,
     totalProbes: 0,
