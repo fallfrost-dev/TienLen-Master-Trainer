@@ -66,6 +66,9 @@ impl UserMemoryProfile {
             self.update_from_audit(audit, human_seat);
         }
 
+        if report.probe_audits.is_empty() {
+            return;
+        }
         let lvl_idx = report.level.index();
         if matches!(
             report.assistance_mode,

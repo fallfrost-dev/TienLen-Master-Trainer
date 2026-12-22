@@ -464,18 +464,19 @@ Let `T_fast = timeout_ms * 0.30` (e.g., `1_500 ms` on a `5_000 ms` budget) and `
 ```text
 if timed_out_empty || accuracy_ratio == 0.0:
     speed_factor = 0.0
-else if response_latency_ms <= T_fast:
+else if mode == UntimedPractice || response_latency_ms <= T_fast:
     speed_factor = 1.0
 else:
     ratio = clamp((response_latency_ms - T_fast) as f32 / (T_max - T_fast) as f32, 0.0, 1.0)
-    speed_factor = 1.0 - 0.5 * ratio   // Smoothly decays from 1.00 down to 0.50 at deadline
+    speed_factor = 1.0 - 0.15 * ratio   // Smoothly decays from 1.00 down to 0.85 at deadline
 
 probe_weighted_score = accuracy_ratio * speed_factor
 ```
 
 **Match Memory Score (`0.0 ..= 100.0`):**
 `session_memory_score = 100.0 * mean(probe_weighted_score across match probes)`
-Grades: `S (>= 92)`, `A (82..92)`, `B (70..82)`, `C (55..70)`, `D (< 55)`.
+Round to one decimal before grading. No probes means Unrated and no mastery update.
+Grades: `S+ (>= 98)`, `S (92..98)`, `A (85..92)`, `B (70..82)`, `C (55..70)`, `D (< 55)`.
 
 ### 6.4 Retention Decay Across Game Duration & Exposure Lag
 

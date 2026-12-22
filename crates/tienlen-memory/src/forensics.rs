@@ -91,6 +91,8 @@ impl LagBucket {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ForensicGrade {
+    Unrated,
+    SPlus,
     S,
     A,
     B,
@@ -101,9 +103,11 @@ pub enum ForensicGrade {
 impl ForensicGrade {
     #[inline]
     pub fn from_score(score_0_to_100: f32) -> Self {
-        if score_0_to_100 >= 92.0 {
+        if score_0_to_100 >= 98.0 {
+            Self::SPlus
+        } else if score_0_to_100 >= 92.0 {
             Self::S
-        } else if score_0_to_100 >= 82.0 {
+        } else if score_0_to_100 >= 85.0 {
             Self::A
         } else if score_0_to_100 >= 70.0 {
             Self::B
@@ -157,6 +161,7 @@ pub struct TacticalBlindnessNote {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct MatchForensicReport {
+    pub timed: bool,
     pub match_seed: u64,
     pub level: MemoryLevel,
     pub assistance_mode: AssistanceMode,
@@ -246,7 +251,7 @@ pub fn score_probe(
         1.0
     } else {
         let ratio = ((t - t_fast) / (t_max - t_fast)).clamp(0.0, 1.0);
-        1.0 - 0.5 * ratio
+        1.0 - 0.15 * ratio
     };
 
     (acc, acc * speed_factor)
@@ -772,6 +777,7 @@ fn payload_targets_pig(payload: &ProbePayload) -> bool {
 /// Records all gameplay & probe events silently during No-Assistance Combat Mode.
 #[derive(Clone, Debug)]
 pub struct SilentTelemetryRecorder {
+    pub timed: bool,
     pub human_seat: PlayerId,
     pub level: MemoryLevel,
     pub assistance_mode: AssistanceMode,
@@ -792,6 +798,7 @@ impl SilentTelemetryRecorder {
             level,
             assistance_mode,
             match_seed,
+            timed: true,
             turn_latencies_ms: Vec::new(),
             probe_audits: Vec::new(),
         }
@@ -824,7 +831,7 @@ impl SilentTelemetryRecorder {
             timed_out,
             response_latency_ms,
             accuracy_ratio: acc,
-            weighted_score: weighted,
+            weighted_score: if self.timed { weighted } else { acc },
             phase_bucket,
             lag_bucket,
             primary_error: class.primary_error,
@@ -853,7 +860,7 @@ impl ForensicAnalyzer {
         let total = audits.len();
 
         let (raw_acc_pct, weighted_score, median_latency_ms) = if total == 0 {
-            (100.0, 100.0, 0)
+            (0.0, 0.0, 0)
         } else {
             let sum_acc: f32 = audits.iter().map(|a| a.accuracy_ratio).sum();
             let sum_w: f32 = audits.iter().map(|a| a.weighted_score).sum();
@@ -862,7 +869,7 @@ impl ForensicAnalyzer {
             let med = lats[lats.len() / 2];
             (
                 100.0 * sum_acc / (total as f32),
-                100.0 * sum_w / (total as f32),
+                (1000.0 * sum_w / total as f32).round() / 10.0,
                 med,
             )
         };
@@ -972,7 +979,12 @@ impl ForensicAnalyzer {
             raw_accuracy_pct: raw_acc_pct,
             latency_weighted_score: weighted_score,
             median_latency_ms,
-            grade: ForensicGrade::from_score(weighted_score),
+            timed: recorder.timed,
+            grade: if total == 0 {
+                ForensicGrade::Unrated
+            } else {
+                ForensicGrade::from_score(weighted_score)
+            },
             error_counts,
             suit_confusion_breakdown: suit_breakdown,
             seat_confusion_matrix: seat_matrix,

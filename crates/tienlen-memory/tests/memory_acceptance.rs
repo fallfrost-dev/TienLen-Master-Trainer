@@ -663,13 +663,13 @@ fn test_6_latency_scoring_retention_decay_and_adaptive_profile() {
     let (acc, w) = score_probe(&p, Some(&ProbeAnswer::Seat(PlayerId(1))), 2_500, false);
     assert_eq!((acc, w), (1.0, 1.0));
 
-    // Midpoint between 3000 and 10000 is 6500ms -> 0.75x
+    // Midpoint between 3000 and 10000 is 6500ms -> 0.925x
     let (acc, w) = score_probe(&p, Some(&ProbeAnswer::Seat(PlayerId(1))), 6_500, false);
-    assert!((acc - 1.0).abs() < 1e-6 && (w - 0.75).abs() < 1e-5);
+    assert!((acc - 1.0).abs() < 1e-6 && (w - 0.925).abs() < 1e-5);
 
-    // At deadline 10000ms -> 0.50x
+    // At deadline 10000ms -> 0.85x
     let (acc, w) = score_probe(&p, Some(&ProbeAnswer::Seat(PlayerId(1))), 10_000, false);
-    assert!((acc - 1.0).abs() < 1e-6 && (w - 0.50).abs() < 1e-5);
+    assert!((acc - 1.0).abs() < 1e-6 && (w - 0.85).abs() < 1e-5);
 
     // Empty timeout -> 0.0
     let p_set = make_probe(
@@ -700,6 +700,25 @@ fn test_6_latency_scoring_retention_decay_and_adaptive_profile() {
         AssistanceMode::CombatStandard,
         909,
     );
+
+    let empty = MemoryLedger::new(PlayerId(0), CardMask::EMPTY);
+    let summarize = |r: &tienlen_memory::SilentTelemetryRecorder| {
+        ForensicAnalyzer::finalize_round(r, &empty, pub_term, None).unwrap()
+    };
+    assert_eq!(summarize(&rec).grade, ForensicGrade::Unrated);
+    for timed in [true, false] {
+        let mut session = rec.clone();
+        session.timed = timed;
+        for ms in [6837, 13678] {
+            let mut question = p.clone();
+            question.timeout_ms = 5000;
+            session.record_probe_submission(question, Some(ProbeAnswer::Seat(PlayerId(1))), ms, false);
+        }
+        let result = summarize(&session);
+        assert_eq!(result.raw_accuracy_pct, 100.0);
+        assert_eq!(result.latency_weighted_score, if timed { 85.0 } else { 100.0 });
+        assert_eq!(result.grade, if timed { ForensicGrade::A } else { ForensicGrade::SPlus });
+    }
 
     let mut early_p = make_probe(
         ProbePayload::OwnerAttribution {
@@ -996,7 +1015,7 @@ fn exhausted_twos_are_distinct_from_no_response() {
     );
     let none_left = ProbeAnswer::SuitMask(0);
     assert_eq!(score_probe(&probe, Some(&none_left), 500, false), (1.0, 1.0));
-    assert_eq!(score_probe(&probe, Some(&none_left), 7000, true), (1.0, 0.5));
+    assert_eq!(score_probe(&probe, Some(&none_left), 7000, true), (1.0, 0.85));
     assert_eq!(score_probe(&probe, None, 7000, true), (0.0, 0.0));
     assert_eq!(score_probe(&probe, Some(&ProbeAnswer::SuitMask(1)), 500, false).0, 0.0);
 }

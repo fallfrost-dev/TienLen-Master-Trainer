@@ -1347,7 +1347,10 @@ fn encode_forensic_report(
         AssistanceMode::CombatProBlind => "CombatProBlind",
         AssistanceMode::DrillFocused => "DrillFocused",
     };
+    let mode = if r.timed { "StrictTimed" } else { "UntimedPractice" };
     let gr = match r.grade {
+        ForensicGrade::Unrated => "Unrated",
+        ForensicGrade::SPlus => "S+",
         ForensicGrade::S => "S",
         ForensicGrade::A => "A",
         ForensicGrade::B => "B",
@@ -1356,7 +1359,7 @@ fn encode_forensic_report(
     };
     let _ = write!(
         out,
-        "{{\"matchSeed\":{},\"level\":{},\"assistanceMode\":\"{am}\",\"rawAccuracyPct\":{:.2},\"latencyWeightedScore\":{:.2},\"medianLatencyMs\":{},\"grade\":\"{gr}\",\"errorCounts\":[{},{},{},{},{},{}],\"suitConfusionBreakdown\":[{},{},{}],\"seatConfusionMatrix\":[",
+        "{{\"matchSeed\":{},\"level\":{},\"assistanceMode\":\"{am}\",\"rawAccuracyPct\":{:.2},\"latencyWeightedScore\":{:.2},\"medianLatencyMs\":{},\"scoringMode\":\"{mode}\",\"grade\":\"{gr}\",\"errorCounts\":[{},{},{},{},{},{}],\"suitConfusionBreakdown\":[{},{},{}],\"seatConfusionMatrix\":[",
         r.match_seed,
         r.level.as_u8(),
         r.raw_accuracy_pct,

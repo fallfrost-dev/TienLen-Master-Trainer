@@ -488,10 +488,10 @@ fn qa_mem_hud_contracts_and_6_class_error_edge_cases() {
     assert_eq!(c.primary_error, Some(MemoryErrorKind::PhantomCardRecall));
     assert!(c.secondary_errors.contains(&MemoryErrorKind::OrderSequenceError));
 
-    // (e) Partial timeout (timed_out = true with non-empty selection scores partial * 0.50, not 0.0)
+    // (e) Partial timeout (timed_out = true with non-empty selection scores partial * 0.85, not 0.0)
     let (acc_to, w_to) = score_probe(&p_unseen, Some(&ProbeAnswer::SuitMask(0b1100)), 7000, true);
     assert!((acc_to - 0.5).abs() < 1e-6);
-    assert!((w_to - 0.25).abs() < 1e-6);
+    assert!((w_to - 0.425).abs() < 1e-6);
 
     // (f) HighestUnseenBoss targeting Pig -> MissedPig priority override
     let p_boss = make_probe(

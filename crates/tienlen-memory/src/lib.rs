@@ -60,12 +60,15 @@ impl MemoryEngine {
             config,
             ledger: MemoryLedger::new(human_seat, my_hand),
             scheduler: ProbeScheduler::new(config),
-            recorder: SilentTelemetryRecorder::new(
-                human_seat,
-                config.level,
-                config.assistance_mode,
-                config.match_seed,
-            ),
+            recorder: SilentTelemetryRecorder {
+                timed: matches!(config.timer_policy, TimerPolicy::StrictTimed { .. }),
+                ..SilentTelemetryRecorder::new(
+                    human_seat,
+                    config.level,
+                    config.assistance_mode,
+                    config.match_seed,
+                )
+            },
         })
     }
 
