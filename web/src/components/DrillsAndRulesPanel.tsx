@@ -145,7 +145,7 @@ export const DrillsAndRulesPanel: React.FC<DrillsAndRulesPanelProps> = ({
       <section className="editorial-section" aria-label="Chọn 5 cấp độ trí nhớ">
         <div className="editorial-header-row">
           <div>
-            <h2 className="editorial-heading">5 Cấp Độ Trí Nhớ (L1–L5)</h2>
+            <h2 className="editorial-heading">Luyện trí nhớ</h2>
             <p className="setting-hint" style={{ marginTop: 4 }}>
               Master AI luôn giữ nguyên 100% sức mạnh ở mọi cấp độ.
             </p>
@@ -157,7 +157,7 @@ export const DrillsAndRulesPanel: React.FC<DrillsAndRulesPanelProps> = ({
               className="btn-link"
               onClick={onOpenSettings}
             >
-              Mở Cấu hình & Luật chơi
+              Cấu hình
             </button>
           ) : (
             <span className="editorial-meta">
@@ -180,6 +180,7 @@ export const DrillsAndRulesPanel: React.FC<DrillsAndRulesPanelProps> = ({
                 aria-pressed={selected}
                 onClick={() => onChangeMemoryLevel(lvl)}
               >
+                <span className="level-index" aria-hidden="true">{String(lvl).padStart(2, '0')}</span>
                 <div className="level-row__copy">
                   <strong className="level-row__title">{spec.title}</strong>
                   <span className="level-row__sub">{spec.subtitle}</span>
@@ -208,7 +209,7 @@ export const DrillsAndRulesPanel: React.FC<DrillsAndRulesPanelProps> = ({
           aria-label="Hồ sơ điểm yếu và bài tập chuyên biệt"
         >
           <div className="editorial-header-row">
-            <h2 className="editorial-heading">Hồ sơ sai số tích luỹ (EMA)</h2>
+            <h2 className="editorial-heading">Lỗi thường gặp</h2>
             <span className="editorial-meta mono">
               {profile.totalMatches} trận
             </span>
@@ -264,8 +265,8 @@ export const DrillsAndRulesPanel: React.FC<DrillsAndRulesPanelProps> = ({
 
         <section className="editorial-section" aria-label="Bài tập mục tiêu">
           <div className="editorial-header-row">
-            <h2 className="editorial-heading">6 Bài Tập Tình Huống</h2>
-            <span className="editorial-meta">Drill Mode</span>
+            <h2 className="editorial-heading">Bài tập tình huống</h2>
+            <span className="editorial-meta">6 bài tập</span>
           </div>
 
           <div className="drill-list">
@@ -283,7 +284,7 @@ export const DrillsAndRulesPanel: React.FC<DrillsAndRulesPanelProps> = ({
                     <strong>{info.title}</strong>
                     <span>{info.description}</span>
                   </div>
-                  <span className="drill-row__cta">{arch} →</span>
+                  <span className="drill-row__cta">Luyện →</span>
                 </button>
               );
             })}

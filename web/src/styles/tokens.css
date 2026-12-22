@@ -11,10 +11,10 @@
   --felt-mid: #0d1814;
   --felt-edge: #080f0c;
 
-  --bg-canvas: #09100d;
-  --bg-surface: #0e1915;
-  --bg-interactive: #14221d;
-  --bg-elevated: #192923;
+  --bg-canvas: #061b18;
+  --bg-surface: #0b2722;
+  --bg-interactive: #10342e;
+  --bg-elevated: #174338;
   --bg-overlay: rgba(7, 13, 10, 0.88);
 
   /* Quiet Editorial Hairlines (replaces boxed containers) */
@@ -22,17 +22,17 @@
   --border-strong: rgba(236, 234, 227, 0.18);
 
   /* Typography Ink Hierarchy (WCAG AA+ against deep pine felt) */
-  --text-primary: #eceae3;
-  --text-secondary: #9ba8a0;
-  --text-muted: #78877e;
+  --text-primary: #faf5e8;
+  --text-secondary: #c2d2c9;
+  --text-muted: #96b5a8;
 
   /* Restrained Semantic Accents (Zero Neon) */
-  --accent-brass: #c9a96a;
-  --accent-brass-hover: #d8ba80;
+  --accent-brass: #e8cc92;
+  --accent-brass-hover: #f6e2b8;
   --accent-brass-ink: #0a120f;
   --accent-brass-dim: rgba(201, 169, 106, 0.12);
 
-  --accent-jade: #4ca982;
+  --accent-jade: #79ceaa;
   --accent-jade-dim: rgba(76, 169, 130, 0.12);
 
   --accent-crimson: #c9565c;
@@ -57,7 +57,8 @@
   --card-back-border: rgba(236, 234, 227, 0.17);
 
   /* Typography */
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+  --font-display: "Lora Variable", "Times New Roman", serif;
+  --font-sans: "Manrope Variable", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
   --font-card: "SF Pro Display", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
 
@@ -88,5 +89,5 @@
   /* Motion (GPU-composited transform & opacity only) */
   --ease-tactile: cubic-bezier(0.2, 0.8, 0.2, 1);
   --duration-fast: 140ms;
-  --duration-card: 170ms;
+  --duration-card: 205ms;
 }

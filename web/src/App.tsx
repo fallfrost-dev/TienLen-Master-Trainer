@@ -41,6 +41,7 @@ import {
   syncStateSnapshotToIdb,
   validateAndParseBackup,
 } from './utils/storage.ts';
+import { useFeedback } from './utils/useFeedback.ts';
 import { useEngineBridge } from './workers/useEngineBridge.ts';
 
 type WorkspaceTab = 'arena' | 'forensic' | 'drills';
@@ -100,6 +101,8 @@ export const App: React.FC = () => {
   const [ruleConfig, setRuleConfig] = useState<RuleConfig>(
     initialPrefs.ruleConfig,
   );
+  const [effects, setEffects] = useState(initialPrefs.effects);
+  const { motion, cue, unlock } = useFeedback(effects);
   const [playbackMs, setPlaybackMs] = useState(initialPrefs.playbackMs);
   const [smartSelect, setSmartSelect] = useState(initialPrefs.smartSelect);
   const [aiBudget, setAiBudget] = useState(initialPrefs.aiBudget);
@@ -146,6 +149,7 @@ export const App: React.FC = () => {
       strictBlindProbeHand,
       ruleConfig,
       aiBudget,
+      effects,
       playbackMs,
       smartSelect,
       mobileHandLayout,
@@ -159,6 +163,7 @@ export const App: React.FC = () => {
       strictBlindProbeHand,
       ruleConfig,
       aiBudget,
+      effects,
       playbackMs,
       smartSelect,
       mobileHandLayout,
@@ -188,6 +193,7 @@ export const App: React.FC = () => {
         setStrictBlindProbeHand(recovered.preferences.strictBlindProbeHand);
         setRuleConfig(recovered.preferences.ruleConfig);
         setAiBudget(recovered.preferences.aiBudget);
+        setEffects(recovered.preferences.effects);
         setPlaybackMs(recovered.preferences.playbackMs);
         setSmartSelect(recovered.preferences.smartSelect);
         setMobileHandLayout(recovered.preferences.mobileHandLayout);
@@ -213,8 +219,12 @@ export const App: React.FC = () => {
   }, []);
 
   const engine = useEngineBridge(
-    aiBudget, playbackMs, activeTab === 'arena' && !settingsOpen && !previewProbe,
+    aiBudget, playbackMs, activeTab === 'arena' && !settingsOpen && !previewProbe, motion,
   );
+
+  useEffect(() => {
+    if (engine.forensicReport) cue('end');
+  }, [engine.forensicReport, cue]);
 
   const hudContract = useMemo(
     () =>
@@ -279,6 +289,7 @@ export const App: React.FC = () => {
         (Date.now() ^ Math.floor(Math.random() * 0xffff_ffff)) >>> 0;
       setPreviewProbe(null);
       setPreviewAck(null);
+      cue('deal');
       engine.startRound({
         seed,
         ruleConfig,
@@ -293,6 +304,7 @@ export const App: React.FC = () => {
     },
     [
       engine,
+      cue,
       ruleConfig,
       memoryLevel,
       assistanceMode,
@@ -340,6 +352,7 @@ export const App: React.FC = () => {
     setStrictBlindProbeHand(parsed.data.preferences.strictBlindProbeHand);
     setRuleConfig(parsed.data.preferences.ruleConfig);
     setAiBudget(parsed.data.preferences.aiBudget);
+    setEffects(parsed.data.preferences.effects);
     setPlaybackMs(parsed.data.preferences.playbackMs);
     setSmartSelect(parsed.data.preferences.smartSelect);
     setMobileHandLayout(parsed.data.preferences.mobileHandLayout);
@@ -361,6 +374,7 @@ export const App: React.FC = () => {
     setStrictBlindProbeHand(next.preferences.strictBlindProbeHand);
     setRuleConfig(next.preferences.ruleConfig);
     setAiBudget(next.preferences.aiBudget);
+    setEffects(next.preferences.effects);
     setPlaybackMs(next.preferences.playbackMs);
     setSmartSelect(next.preferences.smartSelect);
     setMobileHandLayout(next.preferences.mobileHandLayout);
@@ -370,13 +384,19 @@ export const App: React.FC = () => {
 
   return (
     <div
+      onPointerDownCapture={unlock}
+      onKeyDownCapture={unlock}
+      data-motion={motion ? 'on' : 'off'}
       className={`app-shell app-shell--${activeTab} ${
         batterySaver ? 'app-shell--battery-saver' : ''
       }`}
     >
       <header className="app-header">
         <div className="app-brand">
-          <span className="brand-diamond" aria-hidden="true" />
+          <svg className="brand-mark" viewBox="0 0 36 36" aria-hidden="true">
+            <path fill="currentColor" d="M18 2C14 9 4 12 4 20a7 7 0 0 0 12 5q0 4-5 8h14q-5-4-5-8a7 7 0 0 0 12-5C32 12 22 9 18 2Z"/>
+            <path fill="#09372f" d="m18 10 4 7-4 6-4-6Z"/>
+          </svg>
           <span className="brand-title">Tiến Lên</span>
         </div>
 
@@ -422,7 +442,7 @@ export const App: React.FC = () => {
             disabled={!wasmReady}
             aria-label="Ván mới (Master AI)"
           >
-            Ván mới
+            <span aria-hidden="true">＋ </span>Ván mới
           </button>
 
           <button
@@ -461,6 +481,11 @@ export const App: React.FC = () => {
           <TableArena
             isActiveTab={activeTab === 'arena'}
             key={engine.roundToken}
+            motion={motion}
+            phase={engine.phase}
+            visible={engine.visible}
+            finishMotion={engine.finishMotion}
+            cue={cue}
             smartSelect={smartSelect}
             inputLocked={engine.inputLocked}
             playback={engine.playback}
@@ -542,6 +567,8 @@ export const App: React.FC = () => {
       </main>
 
       <SettingsSheet
+        effects={effects}
+        onEffects={setEffects}
         playbackMs={playbackMs}
         smartSelect={smartSelect}
         onChangePlaybackMs={setPlaybackMs}

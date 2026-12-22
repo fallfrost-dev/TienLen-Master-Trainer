@@ -1,3 +1,4 @@
+import { DEFAULT_EFFECTS, Effects } from '../utils/storage.ts';
 import React, { useEffect, useRef, useState } from 'react';
 import { OfflinePwaStatus } from '../pwa/registerSw.ts';
 import {
@@ -28,6 +29,8 @@ export interface SettingsSheetProps {
   profile: UserMemoryProfile;
   wasmReady: boolean;
   mobileHandLayout: MobileHandLayout;
+  effects?: Effects;
+  onEffects?: (next: Effects) => void;
   playbackMs: number;
   smartSelect: boolean;
   onChangePlaybackMs: (ms: number) => void;
@@ -70,6 +73,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   profile,
   wasmReady,
   mobileHandLayout,
+  effects = DEFAULT_EFFECTS,
+  onEffects,
   playbackMs,
   smartSelect,
   onChangePlaybackMs,
@@ -208,7 +213,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
         <header className="settings-header">
           <div>
             <h2 id="settings-sheet-title" className="settings-title">
-              Cấu hình & Hệ thống
+              Cấu hình
             </h2>
             <p className="settings-subtitle">
               Tuỳ chỉnh luyện trí nhớ, luật chơi và ngoại tuyến
@@ -227,7 +232,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
         <div className="settings-scroll">
           {/* 1. Chế độ thực chiến & Cấp độ */}
           <section className="settings-section">
-            <h3 className="editorial-heading">Chế độ & Cấp độ trí nhớ</h3>
+            <h3 className="editorial-heading">Luyện trí nhớ</h3>
 
             <div className="setting-block">
               <span className="setting-label">Cấp độ ghi nhớ</span>
@@ -274,8 +279,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
             </div>
 
             <div className="setting-row">
-              <span className="setting-label">Tần suất Probe</span>
-              <div className="segmented-control segmented-control--inline" role="group" aria-label="Tần suất Probe">
+              <span className="setting-label">Tần suất hỏi</span>
+              <div className="segmented-control segmented-control--inline" role="group" aria-label="Tần suất hỏi">
                 {(['Light', 'Standard', 'Intensive'] as ProbeCadence[]).map(
                   (c) => (
                     <button
@@ -293,8 +298,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
             </div>
 
             <div className="setting-row">
-              <span className="setting-label">Đồng hồ Probe</span>
-              <div className="segmented-control segmented-control--inline" role="group" aria-label="Đồng hồ Probe">
+              <span className="setting-label">Thời gian trả lời</span>
+              <div className="segmented-control segmented-control--inline" role="group" aria-label="Thời gian trả lời">
                 <button
                   type="button"
                   className="segmented-btn"
@@ -350,7 +355,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
             ) : null}
 
             <div className="setting-row">
-              <span className="setting-label">Kiểm tra giao diện Probe</span>
+              <span className="setting-label">Câu hỏi mẫu</span>
               <button
                 type="button"
                 className="btn-link"
@@ -359,7 +364,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   onPreviewSampleProbe();
                 }}
               >
-                Mở thử Probe
+                Xem thử
               </button>
             </div>
           </section>
@@ -368,11 +373,27 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
           <section className="settings-section">
             <h3 className="editorial-heading">Bàn bài & iPhone</h3>
 
+            {(['motion', 'sound', 'haptics'] as const).map(key => (
+              <label key={key} className="setting-row setting-row--switch">
+                <span className="setting-label">{key === 'motion' ? 'Chuyển động' :
+                  key === 'sound' ? 'Âm thanh bàn bài' : 'Rung khi chạm (nếu hỗ trợ)'}</span>
+                <input type="checkbox" id={`cfg-${key}`} className="ios-switch" checked={effects[key]}
+                  onChange={e => onEffects?.({ ...effects, [key]: e.target.checked })} />
+              </label>
+            ))}
+            {effects.sound && <label className="setting-row">
+              <span className="setting-label">Âm lượng · {effects.volume}%</span>
+              <input id="cfg-volume" type="range" min="0" max="100" step="5" value={effects.volume}
+                onChange={e => onEffects?.({ ...effects, volume: e.target.valueAsNumber })} />
+            </label>}
             <label className="setting-row" htmlFor="cfg-playback">
               <span className="setting-label">Mỗi lượt đánh · {(playbackMs / 1000).toFixed(1).replace('.', ',')} giây</span>
               <input id="cfg-playback" type="range" min="500" max="3000" step="100"
                 value={playbackMs} onChange={(e) => onChangePlaybackMs(e.target.valueAsNumber)} />
             </label>
+            {effects.motion && playbackMs < 1200 && <p className="setting-hint">
+              Khi bài bay, bạn có ít nhất 1,2 giây quan sát sau khi bài đáp.
+            </p>}
             <label className="setting-row setting-row--switch" htmlFor="cfg-smart">
               <div>
                 <span className="setting-label">Smart Select</span>

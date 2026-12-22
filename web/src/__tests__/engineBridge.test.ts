@@ -208,4 +208,35 @@ describe('useEngineBridge Worker State Machine', () => {
     rerender(false);
     expect(result.current.forensicReport?.matchSeed).toBe(5);
   });
+
+  it('requires the actual landing and collection acknowledgements, ignoring stale ones', () => {
+    vi.useFakeTimers();
+    const { result } = renderHook(() => useEngineBridge('Master450', 500, true, true));
+    const table = MockWorker.instances[0]!;
+    act(() => emitTurns('Terminal'));
+    expect(result.current.phase).toBe('deal');
+    const stale = result.current.finishMotion;
+    act(stale);
+    expect(result.current.phase).toBe('enter');
+    act(() => {
+      stale();
+      vi.advanceTimersByTime(4000);
+    });
+    expect(result.current.phase).toBe('enter');
+    expect(result.current.inputLocked).toBe(true);
+    act(result.current.finishMotion);
+    act(() => { vi.advanceTimersByTime(1199); });
+    expect(result.current.playback).toEqual(events[0]);
+    act(() => { vi.advanceTimersByTime(60); });
+    for (const event of events.slice(1,3)) {
+      expect(result.current.playback).toEqual(event);
+      act(result.current.finishMotion);
+      act(() => { vi.advanceTimersByTime(550); });
+    }
+    act(() => { table.emit({ type:'ROUND_TERMINAL', forensicReport: { matchSeed: 7 } }); });
+    expect(result.current.phase).toBe('collect');
+    expect(result.current.forensicReport).toBeNull();
+    act(result.current.finishMotion);
+    expect(result.current.forensicReport?.matchSeed).toBe(7);
+  });
 });

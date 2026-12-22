@@ -122,7 +122,7 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
       >
         <div className="editorial-header-row">
           <h2 className="editorial-heading">
-            Offline Match History ({matchHistory.length})
+            Lịch sử ván đấu ({matchHistory.length})
           </h2>
           <span className="editorial-meta">Lưu cục bộ</span>
         </div>
@@ -161,11 +161,12 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
       <div className="workspace-container">
         {renderHistoryBar()}
         <section className="empty-dossier">
-          <span className="editorial-heading">Giải Phẫu Trí Nhớ</span>
+          <span className="report-emblem" aria-hidden="true">♣</span>
+          <span className="editorial-heading">Giải phẫu trí nhớ</span>
           <h1 className="dossier-title">Chưa có báo cáo ván đấu</h1>
           <p className="dossier-lead">
             Hoàn tất một ván trong Đấu Trường để xem ma trận 52 lá theo diễn biến,
-            đường suy giảm trí nhớ (Early / Mid / Late) và 6 nhóm sai số.
+            độ bền trí nhớ và sáu nhóm lỗi.
           </p>
           <div>
             <button
@@ -208,7 +209,7 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
 
       {!report && !selectedHistoryRecord && showSample ? (
         <div className="sample-notice" role="status">
-          <span>Báo cáo minh họa cấu trúc Giải Phẫu (dữ liệu mẫu)</span>
+          <span>Báo cáo mẫu</span>
           <button
             type="button"
             className="btn-link"
@@ -222,7 +223,7 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
       {/* Top Editorial Metrics Band (Divided by hairlines, zero card boxes) */}
       <section className="metric-band" aria-label="Tổng quan điểm trí nhớ">
         <div className="metric-item metric-item--hero">
-          <span className="metric-label">Hạng Trí Nhớ</span>
+          <span className="metric-label">Hạng trí nhớ</span>
           <span
             className="metric-value"
             style={{
@@ -238,25 +239,25 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
           </span>
         </div>
         <div className="metric-item">
-          <span className="metric-label">Điểm Trọng Số</span>
+          <span className="metric-label">Điểm có trọng số</span>
           <span className="metric-value mono">
             {activeReport.latencyWeightedScore.toFixed(1)}
           </span>
         </div>
         <div className="metric-item">
-          <span className="metric-label">Chính Xác Gốc</span>
+          <span className="metric-label">Độ chính xác</span>
           <span className="metric-value mono">
             {activeReport.rawAccuracyPct.toFixed(1)}%
           </span>
         </div>
         <div className="metric-item">
-          <span className="metric-label">Trung Vị Phản Hồi</span>
+          <span className="metric-label">Phản hồi trung vị</span>
           <span className="metric-value mono">
             {activeReport.medianLatencyMs}ms
           </span>
         </div>
         <div className="metric-item">
-          <span className="metric-label">Suy Giảm (Late–Early)</span>
+          <span className="metric-label">Cuối ván so với đầu</span>
           <span
             className="metric-value mono"
             style={{
@@ -280,7 +281,7 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
           aria-label="Phân loại 6 lỗi trí nhớ"
         >
           <div className="editorial-header-row">
-            <h2 className="editorial-heading">6-Class Memory Error Taxonomy</h2>
+            <h2 className="editorial-heading">Sáu nhóm lỗi trí nhớ</h2>
             <span className="editorial-meta mono">Cấp {activeReport.level}</span>
           </div>
 
@@ -317,7 +318,7 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
           aria-label="Biểu đồ suy giảm trí nhớ theo pha và độ trễ"
         >
           <div className="editorial-header-row">
-            <h2 className="editorial-heading">Retention Decay & Exposure Lag</h2>
+            <h2 className="editorial-heading">Độ bền trí nhớ</h2>
             <span className="editorial-meta">{activeReport.assistanceMode}</span>
           </div>
 

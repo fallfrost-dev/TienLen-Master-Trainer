@@ -697,8 +697,8 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
           <footer className="probe-dialog__footer">
             <span className="setting-hint">
               {assistanceMode === 'DrillFocused'
-                ? 'Drill Mode · 1 lượt xác nhận'
-                : '1 lượt xác nhận'}
+                ? 'Luyện tập'
+                : 'Trả lời một lần'}
             </span>
 
             <div className="probe-dialog__actions">
@@ -708,7 +708,7 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
                   className="btn-link"
                   onClick={onDismissPreview}
                 >
-                  Đóng Preview
+                  Đóng mẫu
                 </button>
               ) : null}
               <button

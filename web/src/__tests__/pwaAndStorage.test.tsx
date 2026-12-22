@@ -239,7 +239,7 @@ describe('Milestone 8: PWA Storage, Backup, Mobile Arena & Zero AI Nerf', () => 
       },
     ];
     render(<ForensicLab report={null} matchHistory={history} />);
-    expect(screen.getByText(/Offline Match History \(1\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Lịch sử ván đấu \(1\)/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /#1 · Hạng B/i }));
     expect(screen.getByTestId('forensic-52-matrix')).toBeInTheDocument();
 

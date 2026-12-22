@@ -27,8 +27,11 @@ import { makeCardId, maskFromCards } from '../utils/cards.ts';
 export type WasmRuntimeStatus = 'loading' | 'ready' | 'unavailable';
 
 export type TurnEvent = Extract<PublicEvent, { type: 'ComboPlayed' | 'Passed' }>;
+export type MotionPhase = 'deal' | 'enter' | 'hold' | 'collect';
 interface Frame {
-  event: TurnEvent;
+  event: TurnEvent | null;
+  phase: MotionPhase;
+  endTrick?: boolean;
   snapshot: HumanTableSnapshot;
 }
 
@@ -222,7 +225,7 @@ function buildBenchmarkPositions(): Array<{
 }
 
 export function useEngineBridge(
-  budgetPreset: AiBudgetPreset, playbackMs = 1200, arenaVisible = true,
+  budgetPreset: AiBudgetPreset, playbackMs = 1200, arenaVisible = true, motion = false,
 ) {
   const tableWorkerRef = useRef<Worker | null>(null);
   const aiWorkerRef = useRef<Worker | null>(null);
@@ -260,7 +263,22 @@ export function useEngineBridge(
     benchmarkReport: null,
   });
 
+  const motionEnabled = useRef(motion);
+  motionEnabled.current = motion;
   const frame = state.queue[0];
+  // The actual last Animation.finished resolves this phase. Stale promises
+  // cannot consume a new round, a new action or a subsequent phase.
+  const finishMotion = useCallback(() => {
+    if (!frame || frame.phase === 'hold') return;
+    setState(prev => prev.queue[0] !== frame ? prev : {
+      ...prev, queue: frame.phase === 'enter'
+        ? [{ ...frame, phase: 'hold' }, ...prev.queue.slice(1)]
+        : prev.queue.slice(1),
+    });
+  }, [frame]);
+  useEffect(() => {
+    if (!motion) finishMotion();
+  }, [motion, finishMotion]);
   const visible = foreground && arenaVisible;
   useEffect(() => {
     const hide = () => setForeground(false);
@@ -278,7 +296,9 @@ export function useEngineBridge(
   // Start after React commits the head, never when a worker posts it.
   // A suspended frame clock must not consume the remaining reading time.
   useEffect(() => {
-    if (!frame || !visible) return;
+    if (!frame || frame.phase !== 'hold' || !visible) return;
+    const dwell = motion && frame.event?.type === 'ComboPlayed'
+      ? Math.max(1200, playbackMs) : playbackMs;
     let last: number | undefined;
     let elapsed = 0;
     let raf: number;
@@ -287,9 +307,11 @@ export function useEngineBridge(
         elapsed += now - last;
       }
       last = now;
-      if (elapsed >= playbackMs && !document.hidden) {
+      if (elapsed >= dwell && !document.hidden) {
         setState(prev => prev.queue[0] === frame
-          ? { ...prev, queue: prev.queue.slice(1) }
+          ? { ...prev, queue: motion && frame.endTrick
+              ? [{ ...frame, phase: 'collect' }, ...prev.queue.slice(1)]
+              : prev.queue.slice(1) }
           : prev);
       } else {
         raf = requestAnimationFrame(tick);
@@ -297,7 +319,7 @@ export function useEngineBridge(
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [frame, visible, playbackMs]);
+  }, [frame, visible, playbackMs, motion]);
 
   useEffect(() => {
     if (typeof Worker === 'undefined') {
@@ -357,9 +379,21 @@ export function useEngineBridge(
           const snapshot = msg.snapshot;
           const offset = latestSnapshotRef.current?.public.eventHistory.length ?? 0;
           const frames: Frame[] = [];
-          for (const event of snapshot.public.eventHistory.slice(offset)) {
+          const animate = motionEnabled.current;
+          if (animate && !latestSnapshotRef.current && snapshot.engineStatus !== 'Terminal') {
+            frames.push({ event: null, snapshot, phase: 'deal' });
+          }
+          const updates = snapshot.public.eventHistory.slice(offset);
+          for (const event of updates) {
             if (event.type === 'ComboPlayed' || event.type === 'Passed') {
-              frames.push({ event, snapshot });
+              const endTrick = updates.some(e => e.type === 'TrickWon') ||
+                snapshot.public.phase === 'Terminal';
+              // Keep the previous face-up play under the last pass until collection.
+              const prior = latestSnapshotRef.current?.public.currentTrick;
+              const shown = event.type === 'Passed' && !snapshot.public.currentTrick && prior
+                ? { ...snapshot, public: { ...snapshot.public, currentTrick: prior } }
+                : snapshot;
+              frames.push({ event, snapshot: shown, endTrick, phase: animate ? 'enter' : 'hold' });
             }
           }
           latestSnapshotRef.current = snapshot;
@@ -620,6 +654,9 @@ export function useEngineBridge(
     ...state,
     snapshot,
     playback: frame?.event ?? null,
+    phase: frame?.phase,
+    finishMotion,
+    visible,
     inputLocked,
     activeProbe: frame || !arenaVisible ? null : state.activeProbe,
     forensicReport: frame ? null : state.forensicReport,

@@ -164,8 +164,8 @@ describe('Minimalist UI Workspaces & Accessibility Tests', () => {
 
     const matrix = screen.getByTestId('forensic-52-matrix');
     expect(matrix.querySelectorAll('.matrix-card-cell')).toHaveLength(52);
-    expect(screen.getByText('6-Class Memory Error Taxonomy')).toBeInTheDocument();
-    expect(screen.getByText(/Retention Decay & Exposure Lag/i)).toBeInTheDocument();
+    expect(screen.getByText('Sáu nhóm lỗi trí nhớ')).toBeInTheDocument();
+    expect(screen.getByText(/Độ bền trí nhớ/i)).toBeInTheDocument();
   });
 
   it('displays 5 Memory Levels with Master AI invariance guarantee in DrillsAndRulesPanel', () => {

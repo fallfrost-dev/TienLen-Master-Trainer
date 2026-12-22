@@ -25,7 +25,10 @@ import { MobileHandLayout } from '../utils/storage.ts';
 import { TurnEvent, WasmRuntimeStatus } from '../workers/useEngineBridge.ts';
 import { OpponentCardStack, PlayingCard } from './PlayingCard.tsx';
 
-export interface TableArenaProps {
+import { BotPortrait } from './BotPortrait.tsx';
+import { TableMotion, useTableMotion } from './useTableMotion.ts';
+
+export interface TableArenaProps extends TableMotion {
   isActiveTab: boolean;
   snapshot: HumanTableSnapshot | null;
   memoryLevel: MemoryLevel;
@@ -78,6 +81,8 @@ function lastActionSummary(
 
 export const TableArena: React.FC<TableArenaProps> = ({
   isActiveTab,
+  memoryLevel,
+  motion, phase, visible, finishMotion, cue,
   snapshot,
   assistanceMode,
   hudContract,
@@ -101,9 +106,10 @@ export const TableArena: React.FC<TableArenaProps> = ({
   const current = history[history.length - 1];
   const selectedIds = current?.ids ?? [];
   const remember = useCallback((next: Selection) => {
+    cue?.('pick');
     setHistory(prev => [...prev.slice(-49), next]);
     setStatusMessage(null);
-  }, []);
+  }, [cue]);
   const [sortMode, setSortMode] = useState<SortMode>('rank');
   const [previewHandActive, setPreviewHandActive] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -348,6 +354,11 @@ export const TableArena: React.FC<TableArenaProps> = ({
     [activeHandCards],
   );
 
+  const { stage, captureHand } = useTableMotion(
+    { motion, phase, visible, finishMotion, cue }, playback,
+    activeHandCards.join(',') + mobileHandLayout,
+    playback?.type === 'ComboPlayed' ? playback.combo.mask : snapshot?.public.currentTrick?.combo.mask,
+  );
   const handlePlaySelected = useCallback(() => {
     if (!canSelect) return;
     if (!selectedCombo) {
@@ -360,10 +371,13 @@ export const TableArena: React.FC<TableArenaProps> = ({
       );
       return;
     }
-    if (selectedAction) onSubmitAction(selectedAction);
+    if (selectedAction) {
+      captureHand();
+      onSubmitAction(selectedAction);
+    }
     setHistory([]);
     setStatusMessage(null);
-  }, [canSelect, selectedCombo, selectedIds, snapshot, selectedAction, onSubmitAction]);
+  }, [canSelect, selectedCombo, selectedIds, snapshot, selectedAction, onSubmitAction, captureHand]);
 
   const handlePass = useCallback(() => {
     if (!canPass) return;
@@ -430,6 +444,8 @@ export const TableArena: React.FC<TableArenaProps> = ({
   const caption = playback?.type === 'Passed' ? 'Bỏ lượt'
     : combo ? formatComboKindVi(combo.kind) : '';
 
+  const winner = phase === 'collect' ? trick?.lastPlayer ?? actor : undefined;
+  const waiting = !snapshot && !previewHandActive && wasmReady;
   const renderSeat = (seat: PlayerId, areaClass: string) => {
     const meta = TABLE_SEATS[seat];
     const isTurn = playback ? playback.player === seat :
@@ -452,16 +468,19 @@ export const TableArena: React.FC<TableArenaProps> = ({
         } ${probeActive ? 'arena-table-stage--veiled' : ''}`}
         aria-label={meta.name}
         data-seat={seat}
+        data-winner={winner === seat}
       >
+        <BotPortrait seat={seat} />
         <div className="opponent-seat__head">
-          {isTurn ? <span className="seat-turn-dot" aria-hidden="true" /> : null}
           <span className="seat-name">{meta.name}</span>
+          {snapshot && !probeActive && hudContract.opponentDisplay !== 'BlankHiddenStack' &&
+            <span className="seat-count" aria-label={`${count} lá`}>{count}</span>}
         </div>
 
         <OpponentCardStack
           cardCount={count}
           displayMode={hudContract.opponentDisplay}
-          showNumericCount={!isCombatMode && hudContract.showHudCardCounters}
+          showNumericCount={false}
           seatName={meta.name}
         />
 
@@ -493,7 +512,8 @@ export const TableArena: React.FC<TableArenaProps> = ({
       ) : null}
 
       {/* Seamless Radial Felt Tabletop — Zero Inner Boxes or Toolbars */}
-      <div className="arena-table-stage" data-combat-mode={isCombatMode}>
+      <div ref={stage} className="arena-table-stage" data-combat-mode={isCombatMode}
+        data-waiting={waiting} data-phase={phase} data-terminal={snapshot?.public.phase === 'Terminal'}>
         <div
           ref={publicZoneRef}
           aria-hidden={probeActive}
@@ -533,10 +553,21 @@ export const TableArena: React.FC<TableArenaProps> = ({
                 </div>
               </>
             ) : snapshot ? (
-              <div className="center-trick__empty">Vòng mới — Đánh tự do</div>
+              <div className="center-trick__empty">
+                <span className="felt-mark" aria-hidden="true">♠</span>
+                {phase === 'deal' ? 'Đang chia bài' : isHumanTurn ? 'Vòng mới — Đánh tự do' : 'Vòng mới'}
+              </div>
             ) : (
               <div className="center-trick__start">
                 {wasmReady ? (
+                  <>
+                  <div className="opening-deck" aria-hidden="true">
+                    <i className="card-back card-back--stacked" />
+                    <PlayingCard cardId={47} />
+                    <PlayingCard cardId={44} />
+                  </div>
+                  <h1>Tiến Lên</h1>
+                  <span className="opening-level">Luyện trí nhớ · Cấp {memoryLevel}</span>
                   <button
                     type="button"
                     className="btn btn--primary btn--start"
@@ -544,6 +575,7 @@ export const TableArena: React.FC<TableArenaProps> = ({
                   >
                     Chia bài ván mới
                   </button>
+                  </>
                 ) : (
                   <>
                     <span className="center-trick__empty">
@@ -567,6 +599,7 @@ export const TableArena: React.FC<TableArenaProps> = ({
 
         {/* Human Hand (Curved Natural Fan + Swipe Multi-Select) & Dual Primary Actions */}
         <section
+          data-winner={winner === 0}
           ref={humanZoneRef}
           aria-hidden={probeActive && hudContract.strictBlindProbeHand}
           className={`human-zone ${isHumanTurn ? 'human-zone--active' : ''} ${
@@ -668,6 +701,7 @@ export const TableArena: React.FC<TableArenaProps> = ({
               )}
               {canSelect && history.length > 0 && (
                 <button type="button" className="btn-link" onClick={() => {
+                  cue?.('pick');
                   setHistory(prev => prev.slice(0, -1));
                   setStatusMessage(null);
                 }}>

@@ -14,7 +14,17 @@ import { saveUserMemoryProfile } from './profile.ts';
 
 export type MobileHandLayout = 'fan' | 'rows';
 
+export interface Effects {
+  motion: boolean;
+  sound: boolean;
+  volume: number;
+  haptics: boolean;
+}
+
+export const DEFAULT_EFFECTS: Effects = { motion: true, sound: true, volume: 35, haptics: true };
+
 export interface AppPreferences {
+  effects: Effects;
   memoryLevel: MemoryLevel;
   assistanceMode: AssistanceMode;
   cadence: ProbeCadence;
@@ -64,6 +74,7 @@ export function getDefaultPreferences(): AppPreferences {
       ...DEFAULT_RULE_CONFIG,
       penalties: { ...DEFAULT_PENALTY_TABLE },
     },
+    effects: { ...DEFAULT_EFFECTS },
     aiBudget: 'Master450',
     mobileHandLayout: 'fan',
     batterySaver: false,
@@ -190,6 +201,14 @@ export function sanitizePreferences(raw: unknown): AppPreferences {
     }
   }
 
+  const fx = (r.effects ?? {}) as Partial<Effects>;
+  const effects: Effects = {
+    sound: typeof fx.sound === 'boolean' ? fx.sound : DEFAULT_EFFECTS.sound,
+    motion: typeof fx.motion === 'boolean' ? fx.motion : DEFAULT_EFFECTS.motion,
+    haptics: typeof fx.haptics === 'boolean' ? fx.haptics : DEFAULT_EFFECTS.haptics,
+    volume: typeof fx.volume === 'number' && Number.isFinite(fx.volume)
+      ? Math.max(0, Math.min(100, Math.round(fx.volume))) : DEFAULT_EFFECTS.volume,
+  };
   const aiBudget: AiBudgetPreset =
     r.aiBudget === 'Fast150' ||
     r.aiBudget === 'Master450' ||
@@ -277,6 +296,7 @@ export function sanitizePreferences(raw: unknown): AppPreferences {
     ruleConfig,
     aiBudget,
     mobileHandLayout,
+    effects,
     playbackMs: typeof r.playbackMs === 'number' && Number.isFinite(r.playbackMs)
       ? Math.max(500, Math.min(3000, Math.round(r.playbackMs / 100) * 100))
       : def.playbackMs,
