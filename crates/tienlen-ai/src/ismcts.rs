@@ -11,6 +11,7 @@ use crate::decomp::{
 use crate::endgame::{solve_root_endgame, EndgameSolver};
 use crate::params::{AiConfig, AiParams, AiRootMoveEval, AiSearchStats, BotArchetype, SolverKind};
 use crate::sim::SimState;
+use crate::threat::{self,BotPolicy,ThreatSolver};
 
 #[derive(Clone, Debug)]
 struct EdgeStats {
@@ -196,6 +197,8 @@ impl MasterAi {
             &mut canon_root,
         );
 
+        let threat = ThreatSolver::estimate(view, belief, &mut self.rng.clone());
+        threat::prune_dominated_moves(view,&mut canon_root,&threat);
         if canon_root.len() == 1 {
             let act = canon_root.as_slice()[0].to_action();
             return (
@@ -215,6 +218,7 @@ impl MasterAi {
         }
 
         let iters = self.config.iterations.max(16);
+        let iters = if threat.active { iters + iters*2/5 } else { iters };
         let mut nodes = Vec::with_capacity((iters as usize).min(4096) + 64);
         nodes.push(TreeNode::default());
 
@@ -232,7 +236,7 @@ impl MasterAi {
         }
         let sampled_for_prior = belief.sample_determinization(&mut self.rng);
         let root_sim_for_prior = SimState::from_view(view, sampled_for_prior);
-        let root_priors = compute_action_priors(
+        let mut root_priors = compute_action_priors(
             &root_sim_for_prior,
             &root_sim_for_prior,
             viewer,
@@ -241,6 +245,7 @@ impl MasterAi {
             true,
         );
 
+        threat::adjust(view,&threat,self.config.style,&root_candidates[..root_cand_len],&mut root_priors);
         for _iter in 0..iters {
             let sampled = belief.sample_determinization(&mut self.rng);
             let mut sim = SimState::from_view(view, sampled);
@@ -338,7 +343,9 @@ impl MasterAi {
                     let u = c_puct
                         * (priors[ci] as f64)
                         * ((e.avail.max(1) as f64).sqrt() / (1.0 + e.visits as f64));
-                    let sc = q + u;
+                    let sc = if node_idx == 0 && e.visits == 0 && _iter < iters / 5 {
+                        10.0 + u
+                    } else { q + u };
                     if sc > best_score {
                         best_score = sc;
                         best_ci = ci;
@@ -377,11 +384,15 @@ impl MasterAi {
                 params,
                 &mut self.solver,
                 &mut scratch_rollout,
+                self.config.style,
                 &mut self.rng,
             );
-            let utility =
+            let mut utility =
                 compute_zero_sum_utility(&sim, &terminal_scores, &root_scores_delta, params);
 
+            let us = viewer as usize;
+            utility[us] += self.config.style.objective(sim.finished_len > 0 && sim.finished_order[0] == viewer,
+                sim.public_scores_delta[us] - root_scores_delta[us]);
             // Backpropagate along path
             for &(n_idx, e_idx) in &path {
                 let e = &mut nodes[n_idx].edges[e_idx];
@@ -722,6 +733,10 @@ fn compute_action_priors(
                         .effective_turns_x100 as f32
                             / 100.0;
                         let turn_gain = base_eff - rem_eff;
+                        if !act_sim.trick_active && !boss {
+                            // Prefer unloading losers while retaining re-entry.
+                            s += 0.45 * (turn_gain - 0.5).clamp(-2.0, 1.0);
+                        }
                         s += params.eff_turn_weight * turn_gain * 0.70;
                     }
                 }
@@ -781,6 +796,7 @@ fn rollout_to_end(
     params: &AiParams,
     solver: &mut EndgameSolver,
     moves: &mut MoveList,
+    style: BotArchetype,
     rng: &mut Xoshiro256PlusPlus,
 ) -> [i32; 4] {
     let mut plies = 0usize;
@@ -883,7 +899,7 @@ fn rollout_to_end(
                 let idx = rng.gen_range_usize(slice.len());
                 chosen = slice[idx];
             } else {
-                chosen = pick_heuristic_rollout_move(sim, actor, slice, params);
+                chosen = pick_heuristic_rollout_move(sim, actor, slice, params, style);
             }
         }
 
@@ -903,6 +919,7 @@ fn pick_heuristic_rollout_move(
     actor: u8,
     slice: &[PackedMove],
     params: &AiParams,
+    style: BotArchetype,
 ) -> PackedMove {
     let hand = sim.hands[actor as usize];
     let counts = rank_counts_swar(hand);
@@ -970,6 +987,13 @@ fn pick_heuristic_rollout_move(
             -10.0
         };
 
+        let sc = sc + style.rollout(pm, min_opp > 4)
+            + if style == BotArchetype::PredatorEV && min_opp <= 2 && pm.is_play() { 1.0 } else { 0.0 };
+        // Do not simulate a low single lead into a one-card finish if a set is available.
+        let next = (1..4).map(|d| (actor as usize + d) % 4).find(|&s|sim.hands[s] != 0);
+        let sc = if !sim.trick_active && next.is_some_and(|s|sim.hands[s].count_ones()==1) {
+            sc + if pm.mask().len() > 1 { 5.0 } else { rank_of(pm.high_card()) as f32 * 0.85 }
+        } else { sc };
         if sc > best_score {
             best_score = sc;
             best_pm = pm;

@@ -466,6 +466,8 @@ impl BeliefModel {
             if could_beat_combo(h_then, ev.prev_combo) {
                 let w = match ev.prev_combo.kind {
                     ComboKind::Pair if rank_of(ev.prev_combo.high_card) == 12 => -2.0,
+                    ComboKind::Pair if (3..=4).contains(&h_then.count_ones())
+                        && (4..=9).contains(&rank_of(ev.prev_combo.high_card)) => -1.5 * ev.urgency,
                     ComboKind::Pair => -0.75 * ev.urgency,
                     ComboKind::Triple => -1.35 * ev.urgency,
                     ComboKind::Straight(_) => -0.80 * ev.urgency,
