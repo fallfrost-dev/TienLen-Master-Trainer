@@ -86,7 +86,18 @@ export function subscribePwaLifecycle(
 
   onStatus(current);
 
-  const handleOnline = () => emit({ isOnline: true });
+  let registration: ServiceWorkerRegistration | undefined;
+  let lastCheck = 0;
+  const checkUpdate = () => {
+    if (!registration || document.hidden || !navigator.onLine || waitingWorker) return;
+    if (Date.now() - lastCheck < 60_000) return;
+    lastCheck = Date.now();
+    void registration.update().catch(() => { lastCheck = 0; });
+  };
+  const handleOnline = () => {
+    emit({ isOnline: true });
+    checkUpdate();
+  };
   const handleOffline = () => emit({ isOnline: false });
   if (typeof window !== 'undefined') {
     window.addEventListener('online', handleOnline);
@@ -134,11 +145,14 @@ export function subscribePwaLifecycle(
       handleControllerChange,
     );
 
+    document.addEventListener('visibilitychange', checkUpdate);
+    window.addEventListener('pageshow', checkUpdate);
     const swUrl = new URL('sw.js', document.baseURI).href;
     navigator.serviceWorker
       .register(swUrl, { updateViaCache: 'none' })
       .then((reg) => {
         if (disposed) return;
+        registration = reg;
         if (reg.waiting) {
           waitingWorker = reg.waiting;
           emit({ swState: 'active', updateAvailable: true });
@@ -183,6 +197,8 @@ export function subscribePwaLifecycle(
         window.removeEventListener('offline', handleOffline);
       }
       if (swSupported) {
+        document.removeEventListener('visibilitychange', checkUpdate);
+        window.removeEventListener('pageshow', checkUpdate);
         navigator.serviceWorker.removeEventListener(
           'controllerchange',
           handleControllerChange,

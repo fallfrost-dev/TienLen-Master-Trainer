@@ -436,6 +436,11 @@ export const App: React.FC = () => {
         </nav>
 
         <div className="header-actions">
+          {pwaStatus?.updateAvailable && !engine.snapshot && !settingsOpen ? (
+            <button type="button" className="btn-header" onClick={() => applyUpdateRef.current()}>
+              Cập nhật PWA
+            </button>
+          ) : (
           <button
             type="button"
             className="btn-header"
@@ -445,6 +450,7 @@ export const App: React.FC = () => {
           >
             <span aria-hidden="true">＋ </span>Ván mới
           </button>
+          )}
 
           <button
             type="button"

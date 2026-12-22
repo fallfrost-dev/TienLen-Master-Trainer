@@ -67,6 +67,9 @@ try {
   await page.reload();
   await page.evaluate(() => { window.offline = true; });
   expect(await history()).toBe(before);
+  for (const [seat,name] of [[1,'Đan'],[2,'Chương'],[3,'An']]) {
+    await expect(page.locator('[data-seat="'+seat+'"] .seat-name')).toHaveText(name);
+  }
   await page.locator('.btn--start').tap();
   await expect(page.locator('.human-hand button')).toHaveCount(13);
   const data = await page.evaluate(() => ({
