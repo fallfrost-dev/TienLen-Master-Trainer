@@ -46,6 +46,9 @@ test('Arena to analysis, exact and sampled branches, training',async({page})=>{
   if((await review.innerText()).includes('Sai lầm lớn')){
     expect(await page.evaluate(()=>JSON.parse(localStorage['tienlen.blunders.v1']).length)).toBeGreaterThan(0);
   }
+  await page.locator('.history-tab').first().tap();
+  await page.getByText('Trở về ván vừa chơi',{exact:true}).tap();
+  await expect(review).toBeVisible();
   const replay=page.getByText('Đánh lại lượt đã chọn',{exact:true});
   await review.locator('select').selectOption({index:(await review.locator('option').count())-1});
   await replay.tap();

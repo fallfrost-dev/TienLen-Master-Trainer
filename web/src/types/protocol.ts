@@ -641,7 +641,7 @@ export interface AiSearchStats {
 }
 
 export type AiWorkerRequest =
-  | { type: 'INIT_WASM'; wasmUrl: string; port: MessagePort }
+  | { type: 'INIT_WASM'; wasmUrl: string; touch?:boolean; port: MessagePort }
   | {
       type: 'CHOOSE_ACTION'; behavior?:import('../utils/behavior.ts').PlayerBehaviorProfile;
       requestId: string;

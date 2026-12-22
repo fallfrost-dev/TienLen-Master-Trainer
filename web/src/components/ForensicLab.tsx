@@ -157,6 +157,8 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
           </h2>
           <span className="editorial-meta">Lưu cục bộ</span>
         </div>
+        {report && selectedHistoryRecord && <button type="button" className="btn-link"
+          onClick={()=>setSelectedHistoryId(null)}>Trở về ván vừa chơi</button>}
         <div className="history-strip">
           {matchHistory.slice(0, 12).map((item, idx) => {
             const selected =

@@ -240,13 +240,13 @@ export const App: React.FC = () => {
   }, [engine.forensicReport, cue]);
 
   useEffect(()=>{
-    if(engine.review && !engine.review.error){
+    if(engine.forensicReport && engine.baseline===undefined && engine.review && !engine.review.error){
       const turns=engine.review.turns;
       setSaved(saveBlunders(turns));
       try {localStorage.setItem(behaviorKey,JSON.stringify(updateBehavior(loadBehavior(),turns)));}
       catch {setSaved(false);}
     }
-  },[engine.review]);
+  },[engine.review,engine.forensicReport,engine.baseline]);
   const hudContract = useMemo(
     () =>
       engine.snapshot?.hudContract ??

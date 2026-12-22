@@ -520,7 +520,7 @@ export function useEngineBridge(
 
     const { port1, port2 } = new MessageChannel();
     tableWorker.postMessage({ type: 'INIT_WASM', wasmUrl, port: port1 }, [port1]);
-    aiWorker.postMessage({ type: 'INIT_WASM', wasmUrl, port: port2 }, [port2]);
+    aiWorker.postMessage({ type: 'INIT_WASM', wasmUrl, port: port2, touch:navigator.maxTouchPoints>0 }, [port2]);
 
     return () => {
       tableWorker.terminate();
