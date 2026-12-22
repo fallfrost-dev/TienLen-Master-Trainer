@@ -394,6 +394,7 @@ pub struct ProbeScheduler {
     finish_probes: u16,
     last_finish_stage: usize,
     asked_fingerprints: Vec<u64>,
+    pub tactical_errors: [u32; 6],
     pub information_gain: InformationGainFilter,
 }
 
@@ -407,6 +408,7 @@ impl ProbeScheduler {
             finish_probes: 0,
             last_finish_stage: 0,
             asked_fingerprints: Vec::new(),
+            tactical_errors: [0; 6],
             information_gain: InformationGainFilter::default(),
         }
     }
@@ -586,7 +588,11 @@ impl ProbeScheduler {
 
         if !self.config.exact_recall {
             crate::strategy::questions(ledger, public, level.as_u8(), |payload, expected, weight| {
-                let weight = self.information_gain.weight(&payload, &expected, weight);
+                let multiplier = match &payload {
+                    ProbePayload::Tactical {code,..} => adaptive_weight(*code, self.tactical_errors),
+                    _ => 1.,
+                };
+                let weight = self.information_gain.weight(&payload, &expected, weight) * multiplier;
                 self.push_if_fresh(&mut out, payload, expected, event_seq, event_seq,
                     played_count, window, weight);
             });
@@ -1265,4 +1271,22 @@ mod filter_tests {
         assert_eq!(filter.weight(&question,&no,1.), 0.3);
         assert_eq!(filter.weight(&question,&yes,1.), 1.);
     }
+}
+
+fn adaptive_weight(code: u8, errors: [u32; 6]) -> f32 {
+    // Same six Phase 1 categories as utils/tactical.ts.
+    let groups = [0usize, 1, 2, 1, 1, 3, 4, 5, 5];
+    let Some(&group) = groups.get(code.wrapping_sub(1) as usize) else {return 1.};
+    let mut order = [0,1,2,3,4,5];
+    order.sort_by_key(|&i| std::cmp::Reverse(errors[i]));
+    if errors[group] == 0 || !order[..2].contains(&group) {return 1.;}
+    1. + errors[group] as f32 / errors[order[0]] as f32
+}
+#[test]
+fn boosts_only_two_positive_error_groups() {
+    let e = [0,4,1,2,0,8];
+    assert_eq!(adaptive_weight(9,e),2.);
+    assert_eq!(adaptive_weight(4,e),1.5);
+    assert_eq!(adaptive_weight(6,e),1.);
+    assert_eq!(adaptive_weight(5,[0;6]),1.);
 }
