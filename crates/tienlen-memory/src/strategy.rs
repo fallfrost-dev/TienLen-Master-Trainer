@@ -169,7 +169,7 @@ impl Bank {
         for (q, a, w) in &self.0 {
             sums[group(q, *a)] += w;
         }
-        let mut weights = [0., 1., 1., 1., 1., 1., 1.6, 1.6, 2., 3., 1.];
+        let mut weights = [0., 1., 1., 1., 1., 0.8, 1.6, 1.6, 2., 14., 1.];
         if level >= 3 {
             weights[1] = 0.035;
             weights[2] = 0.035;
@@ -421,7 +421,7 @@ fn decision(view: &AiView, bank: &mut Bank) {
     } else if view.public.current_trick.is_none() {
         "Bạn được mở vòng".to_string()
     } else {
-        return;
+        "Bạn đang cân nhắc chặn hay bỏ lượt".to_string()
     };
     // Predator's objective is pure score EV. Convert ISMCTS normalized
     // utilities back into game points before the 0.35 comparison.
@@ -437,7 +437,7 @@ fn decision(view: &AiView, bank: &mut Bank) {
         24.
     };
     let mut moves = stats.root_top_moves;
-    moves.retain(|m| m.visits >= 5);
+    moves.retain(|m| m.visits >= 3);
     if !moves.iter().max_by(|a,b| a.mean_value.total_cmp(&b.mean_value))
         .is_some_and(|best| best.action == chosen) { return; }
     moves.truncate(5);

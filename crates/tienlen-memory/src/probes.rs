@@ -462,7 +462,10 @@ impl ProbeScheduler {
             return ProbeDecision::None;
         }
 
-        let Some(window) = classify_trigger_window(ledger, public, newly_ingested) else {
+        let decision_window = strategic && self.config.level.as_u8() == 5
+            && public.current_turn == ledger.human_seat && ledger.my_hand.len() > 1;
+        let Some(window) = classify_trigger_window(ledger, public, newly_ingested)
+            .or_else(|| decision_window.then_some(TriggerWindow::HumanTurnAnchor)) else {
             return ProbeDecision::None;
         };
 
@@ -526,7 +529,7 @@ impl ProbeScheduler {
                 ^ (self.probes_fired as u64),
         );
         let u = ((rng.next_u64() >> 11) as f64) * (1.0 / ((1u64 << 53) as f64));
-        if u >= p_fire as f64 * if strategic { 0.8 } else { 1.0 } {
+        if u >= p_fire as f64 * if decision_window { 2.4 } else if strategic { 0.8 } else { 1.0 } {
             return ProbeDecision::None;
         }
 

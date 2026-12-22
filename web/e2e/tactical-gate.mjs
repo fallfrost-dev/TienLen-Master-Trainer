@@ -66,6 +66,8 @@ const total=Object.values(binary).flat().reduce((v,x)=>v+x,0)
 const basic=levels.slice(2).map(c=>((c[1]??0)+(c[2]??0))/Object.values(c).reduce((v,x)=>v+x,0))
 console.log(JSON.stringify({levels,binary,majority,total,blind:majority/total,basic},null,2))
 if(!baseline) {
+  const share=levels[4][9]/Object.values(levels[4]).reduce((v,x)=>v+x,0)
+  assert(share>=0.15 && share<=0.25, "T09 share "+share)
   assert(total>0 && majority/total<0.58)
   assert(basic.every(x=>x<=0.30))
   for(let code=1;code<=9;code++) assert(levels.some(c=>c[code]>0),'Missing T'+code)
