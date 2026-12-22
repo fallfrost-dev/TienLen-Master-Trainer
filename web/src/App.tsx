@@ -19,6 +19,7 @@ import {
 } from './types/protocol.ts';
 import {
   loadUserMemoryProfile,
+  readLocalProfile,
   saveUserMemoryProfile,
   updateProfileFromReport,
 } from './utils/profile.ts';
@@ -99,6 +100,8 @@ export const App: React.FC = () => {
   const [ruleConfig, setRuleConfig] = useState<RuleConfig>(
     initialPrefs.ruleConfig,
   );
+  const [playbackMs, setPlaybackMs] = useState(initialPrefs.playbackMs);
+  const [smartSelect, setSmartSelect] = useState(initialPrefs.smartSelect);
   const [aiBudget, setAiBudget] = useState(initialPrefs.aiBudget);
   const [mobileHandLayout, setMobileHandLayout] = useState<MobileHandLayout>(
     initialPrefs.mobileHandLayout,
@@ -118,7 +121,8 @@ export const App: React.FC = () => {
     undefined,
   );
 
-  const idbHydratedRef = useRef(false);
+  const [hadLocalPrefs] = useState(hasLocalStoragePreferences);
+  const [hydrated, setHydrated] = useState(false);
   const applyUpdateRef = useRef<() => void>(() => {});
   const lastProcessedReportRef = useRef<object | null>(null);
   const [previewProbe, setPreviewProbe] = useState<ProbeInstance | null>(null);
@@ -142,6 +146,8 @@ export const App: React.FC = () => {
       strictBlindProbeHand,
       ruleConfig,
       aiBudget,
+      playbackMs,
+      smartSelect,
       mobileHandLayout,
       batterySaver,
     }),
@@ -153,27 +159,28 @@ export const App: React.FC = () => {
       strictBlindProbeHand,
       ruleConfig,
       aiBudget,
+      playbackMs,
+      smartSelect,
       mobileHandLayout,
       batterySaver,
     ],
   );
 
   useEffect(() => {
+    if (!hydrated) return;
     savePreferences(currentPreferences);
-    if (idbHydratedRef.current) {
-      void syncStateSnapshotToIdb(profile, currentPreferences);
-    }
-  }, [currentPreferences, profile]);
+    void syncStateSnapshotToIdb(profile, currentPreferences);
+  }, [hydrated, currentPreferences, profile]);
 
   useEffect(() => {
     let active = true;
-    const hadLocalPrefs = hasLocalStoragePreferences();
     void loadStateSnapshotFromIdb().then((recovered) => {
-      idbHydratedRef.current = true;
       if (!active) return;
-      if (!hadLocalPrefs && recovered) {
+      if (recovered && !readLocalProfile()) {
         setProfile(recovered.profile);
         saveUserMemoryProfile(recovered.profile);
+      }
+      if (!hadLocalPrefs && recovered) {
         setMemoryLevel(recovered.preferences.memoryLevel);
         setAssistanceMode(recovered.preferences.assistanceMode);
         setCadence(recovered.preferences.cadence);
@@ -181,12 +188,12 @@ export const App: React.FC = () => {
         setStrictBlindProbeHand(recovered.preferences.strictBlindProbeHand);
         setRuleConfig(recovered.preferences.ruleConfig);
         setAiBudget(recovered.preferences.aiBudget);
+        setPlaybackMs(recovered.preferences.playbackMs);
+        setSmartSelect(recovered.preferences.smartSelect);
         setMobileHandLayout(recovered.preferences.mobileHandLayout);
         setBatterySaver(recovered.preferences.batterySaver);
-        savePreferences(recovered.preferences);
-      } else {
-        void syncStateSnapshotToIdb(profile, currentPreferences);
       }
+      setHydrated(true);
     });
     void loadMatchHistory().then((list) => {
       if (active) setMatchHistory(list);
@@ -205,7 +212,9 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  const engine = useEngineBridge(aiBudget);
+  const engine = useEngineBridge(
+    aiBudget, playbackMs, activeTab === 'arena' && !settingsOpen && !previewProbe,
+  );
 
   const hudContract = useMemo(
     () =>
@@ -331,6 +340,8 @@ export const App: React.FC = () => {
     setStrictBlindProbeHand(parsed.data.preferences.strictBlindProbeHand);
     setRuleConfig(parsed.data.preferences.ruleConfig);
     setAiBudget(parsed.data.preferences.aiBudget);
+    setPlaybackMs(parsed.data.preferences.playbackMs);
+    setSmartSelect(parsed.data.preferences.smartSelect);
     setMobileHandLayout(parsed.data.preferences.mobileHandLayout);
     setBatterySaver(parsed.data.preferences.batterySaver);
     setMatchHistory(parsed.data.matchHistory);
@@ -350,6 +361,8 @@ export const App: React.FC = () => {
     setStrictBlindProbeHand(next.preferences.strictBlindProbeHand);
     setRuleConfig(next.preferences.ruleConfig);
     setAiBudget(next.preferences.aiBudget);
+    setPlaybackMs(next.preferences.playbackMs);
+    setSmartSelect(next.preferences.smartSelect);
     setMobileHandLayout(next.preferences.mobileHandLayout);
     setBatterySaver(next.preferences.batterySaver);
     setMatchHistory(next.matchHistory);
@@ -447,6 +460,10 @@ export const App: React.FC = () => {
         >
           <TableArena
             isActiveTab={activeTab === 'arena'}
+            key={engine.roundToken}
+            smartSelect={smartSelect}
+            inputLocked={engine.inputLocked}
+            playback={engine.playback}
             snapshot={engine.snapshot}
             memoryLevel={memoryLevel}
             assistanceMode={effectiveAssistanceMode}
@@ -525,6 +542,10 @@ export const App: React.FC = () => {
       </main>
 
       <SettingsSheet
+        playbackMs={playbackMs}
+        smartSelect={smartSelect}
+        onChangePlaybackMs={setPlaybackMs}
+        onChangeSmartSelect={setSmartSelect}
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         memoryLevel={memoryLevel}

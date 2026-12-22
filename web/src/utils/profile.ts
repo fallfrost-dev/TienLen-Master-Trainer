@@ -9,13 +9,13 @@ import { INITIAL_USER_MEMORY_PROFILE } from './sampleData.ts';
 const PROFILE_STORAGE_KEY = 'tienlen_master_user_memory_profile_v1';
 const EMA_ALPHA = 0.25;
 
-export function loadUserMemoryProfile(): UserMemoryProfile {
+export function readLocalProfile(): UserMemoryProfile | null {
   try {
     if (typeof localStorage === 'undefined') {
-      return cloneInitialProfile();
+      return null;
     }
     const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
-    if (!raw) return cloneInitialProfile();
+    if (!raw) return null;
     const parsed = JSON.parse(raw) as UserMemoryProfile;
     if (
       !Array.isArray(parsed.errorEma) ||
@@ -23,12 +23,16 @@ export function loadUserMemoryProfile(): UserMemoryProfile {
       !Array.isArray(parsed.levelMastery) ||
       parsed.levelMastery.length !== 5
     ) {
-      return cloneInitialProfile();
+      return null;
     }
     return parsed;
   } catch {
-    return cloneInitialProfile();
+    return null;
   }
+}
+
+export function loadUserMemoryProfile(): UserMemoryProfile {
+  return readLocalProfile() ?? cloneInitialProfile();
 }
 
 export function saveUserMemoryProfile(profile: UserMemoryProfile): void {

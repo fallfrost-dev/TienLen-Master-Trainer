@@ -28,6 +28,10 @@ export interface SettingsSheetProps {
   profile: UserMemoryProfile;
   wasmReady: boolean;
   mobileHandLayout: MobileHandLayout;
+  playbackMs: number;
+  smartSelect: boolean;
+  onChangePlaybackMs: (ms: number) => void;
+  onChangeSmartSelect: (enabled: boolean) => void;
   batterySaver: boolean;
   matchHistory: StoredMatchRecord[];
   pwaStatus?: OfflinePwaStatus;
@@ -66,6 +70,10 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   profile,
   wasmReady,
   mobileHandLayout,
+  playbackMs,
+  smartSelect,
+  onChangePlaybackMs,
+  onChangeSmartSelect,
   batterySaver,
   matchHistory,
   pwaStatus,
@@ -359,6 +367,20 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
           {/* 2. Tay bài & iPhone */}
           <section className="settings-section">
             <h3 className="editorial-heading">Bàn bài & iPhone</h3>
+
+            <label className="setting-row" htmlFor="cfg-playback">
+              <span className="setting-label">Mỗi lượt đánh · {(playbackMs / 1000).toFixed(1).replace('.', ',')} giây</span>
+              <input id="cfg-playback" type="range" min="500" max="3000" step="100"
+                value={playbackMs} onChange={(e) => onChangePlaybackMs(e.target.valueAsNumber)} />
+            </label>
+            <label className="setting-row setting-row--switch" htmlFor="cfg-smart">
+              <div>
+                <span className="setting-label">Smart Select</span>
+                <span className="setting-sub">Chạm để chọn bộ hợp lệ. Vuốt để chọn thủ công.</span>
+              </div>
+              <input id="cfg-smart" type="checkbox" className="ios-switch"
+                checked={smartSelect} onChange={(e) => onChangeSmartSelect(e.target.checked)} />
+            </label>
 
             <div className="setting-row">
               <span className="setting-label">Kiểu xếp 13 lá</span>

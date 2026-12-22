@@ -24,6 +24,8 @@ export interface AppPreferences {
   aiBudget: AiBudgetPreset;
   mobileHandLayout: MobileHandLayout;
   batterySaver: boolean;
+  playbackMs: number;
+  smartSelect: boolean;
 }
 
 export interface StoredMatchRecord {
@@ -65,6 +67,8 @@ export function getDefaultPreferences(): AppPreferences {
     aiBudget: 'Master450',
     mobileHandLayout: 'fan',
     batterySaver: false,
+    playbackMs: 1200,
+    smartSelect: true,
   };
 }
 
@@ -273,6 +277,10 @@ export function sanitizePreferences(raw: unknown): AppPreferences {
     ruleConfig,
     aiBudget,
     mobileHandLayout,
+    playbackMs: typeof r.playbackMs === 'number' && Number.isFinite(r.playbackMs)
+      ? Math.max(500, Math.min(3000, Math.round(r.playbackMs / 100) * 100))
+      : def.playbackMs,
+    smartSelect: typeof r.smartSelect === 'boolean' ? r.smartSelect : def.smartSelect,
     batterySaver:
       typeof r.batterySaver === 'boolean' ? r.batterySaver : def.batterySaver,
   };

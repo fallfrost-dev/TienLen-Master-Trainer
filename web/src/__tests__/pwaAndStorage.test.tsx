@@ -22,6 +22,7 @@ import {
   resetAllLocalProgress,
   restoreBackupPayload,
   savePreferences,
+  sanitizePreferences,
   validateAndParseBackup,
 } from '../utils/storage.ts';
 import { updateProfileFromReport } from '../utils/profile.ts';
@@ -41,6 +42,15 @@ describe('Milestone 8: PWA Storage, Backup, Mobile Arena & Zero AI Nerf', () => 
     expect(loaded.aiBudget).toBe('Master450');
     expect(loaded.mobileHandLayout).toBe('rows');
     expect(loaded.batterySaver).toBe(true);
+  });
+
+  it('upgrades v1 preferences without changing training or Master settings', () => {
+    const old = { memoryLevel: 5, aiBudget: 'Deep1000', batterySaver: true };
+    expect(sanitizePreferences(old)).toMatchObject({ ...old, playbackMs: 1200, smartSelect: true });
+    expect(sanitizePreferences({ playbackMs: 100 }).playbackMs).toBe(500);
+    expect(sanitizePreferences({ playbackMs: 9999 }).playbackMs).toBe(3000);
+    savePreferences({ ...getDefaultPreferences(), smartSelect: false, playbackMs: 1700 });
+    expect(loadPreferences()).toMatchObject({ smartSelect: false, playbackMs: 1700 });
   });
 
   it('exports, validates, and restores full TrainerBackupV1 JSON with profile + matchHistory', async () => {
@@ -127,6 +137,10 @@ describe('Milestone 8: PWA Storage, Backup, Mobile Arena & Zero AI Nerf', () => 
         profile={INITIAL_USER_MEMORY_PROFILE}
         wasmReady={false}
         mobileHandLayout="fan"
+        playbackMs={1200}
+        smartSelect
+        onChangePlaybackMs={() => {}}
+        onChangeSmartSelect={() => {}}
         batterySaver={false}
         matchHistory={[]}
         storagePersisted={null}

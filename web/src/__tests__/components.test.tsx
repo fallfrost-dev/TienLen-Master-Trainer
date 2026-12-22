@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { App } from '../App.tsx';
 import { DrillsAndRulesPanel } from '../components/DrillsAndRulesPanel.tsx';
@@ -16,8 +16,8 @@ import {
 } from '../utils/sampleData.ts';
 
 describe('Minimalist UI Workspaces & Accessibility Tests', () => {
-  it('navigates the 3 top-level tabs via ArrowLeft/ArrowRight keyboard shortcuts', () => {
-    render(<App />);
+  it('navigates the 3 top-level tabs via ArrowLeft/ArrowRight keyboard shortcuts', async () => {
+    await act(async () => { render(<App />); });
     const arenaTab = screen.getByRole('tab', { name: /Arena/i });
     const forensicTab = screen.getByRole('tab', { name: /Forensic Lab/i });
     const drillsTab = screen.getByRole('tab', { name: /Drills & Rules/i });
@@ -199,8 +199,8 @@ describe('Minimalist UI Workspaces & Accessibility Tests', () => {
     expect(onChangeLevel).toHaveBeenCalledWith(5);
   });
 
-  it('supports Arena UI preview card selection and keyboard shortcuts (S, Esc, Space)', () => {
-    render(<App />);
+  it('supports Arena UI preview card selection and keyboard shortcuts (S, Esc, Space)', async () => {
+    await act(async () => { render(<App />); });
 
     fireEvent.click(screen.getByRole('button', { name: /Xem thử tay bài/i }));
     const card3Spades = screen.getByRole('button', { name: /3 Bích/i });

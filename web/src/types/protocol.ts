@@ -625,7 +625,7 @@ export interface AiSearchStats {
 }
 
 export type AiWorkerRequest =
-  | { type: 'INIT_WASM'; wasmUrl: string }
+  | { type: 'INIT_WASM'; wasmUrl: string; port: MessagePort }
   | {
       type: 'CHOOSE_ACTION';
       requestId: string;
@@ -660,9 +660,10 @@ export interface HumanTableSnapshot {
 }
 
 export type TableWorkerRequest =
-  | { type: 'INIT_WASM'; wasmUrl: string }
+  | { type: 'INIT_WASM'; wasmUrl: string; port: MessagePort }
   | {
       type: 'START_ROUND';
+      roundToken: number;
       seed: number;
       ruleConfig: RuleConfig;
       memoryLevel: MemoryLevel;
@@ -675,7 +676,7 @@ export type TableWorkerRequest =
       isFirstGame?: boolean;
     }
   | { type: 'SUBMIT_HUMAN_ACTION'; action: Action; nowMs: number }
-  | { type: 'REQUEST_AI_VIEW'; requestId: string; seat: PlayerId; style: BotArchetype }
+  | { type: 'REQUEST_AI_VIEW'; requestId: string; seat: PlayerId; budgetMs: number; masked: boolean }
   | {
       type: 'APPLY_BOT_ACTION';
       seat: PlayerId;
@@ -692,17 +693,10 @@ export type TableWorkerRequest =
     }
   | { type: 'GET_FORENSIC_REPORT' };
 
-export type TableWorkerResponse =
+export type TableWorkerResponse = { roundToken?: number } & (
   | { type: 'READY'; version: string }
   | { type: 'WASM_UNAVAILABLE'; error: string; wasmUrl: string }
   | { type: 'TABLE_SNAPSHOT'; snapshot: HumanTableSnapshot }
-  | {
-      type: 'AI_VIEW_READY';
-      requestId: string;
-      seat: PlayerId;
-      view: AiView;
-      style: BotArchetype;
-    }
   | { type: 'PROBE_TRIGGERED'; probe: ProbeInstance }
   | {
       type: 'PROBE_RECORDED';
@@ -720,4 +714,4 @@ export type TableWorkerResponse =
       forensicReport: MatchForensicReport;
       fullDealHands: [CardMask, CardMask, CardMask, CardMask];
     }
-  | { type: 'ERROR'; message: string };
+  | { type: 'ERROR'; message: string });

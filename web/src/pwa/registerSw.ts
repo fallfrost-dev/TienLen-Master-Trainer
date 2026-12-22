@@ -136,7 +136,7 @@ export function subscribePwaLifecycle(
 
     const swUrl = new URL('sw.js', document.baseURI).href;
     navigator.serviceWorker
-      .register(swUrl)
+      .register(swUrl, { updateViaCache: 'none' })
       .then((reg) => {
         if (disposed) return;
         if (reg.waiting) {
@@ -144,7 +144,8 @@ export function subscribePwaLifecycle(
           emit({ swState: 'active', updateAvailable: true });
         } else if (reg.active) {
           emit({ swState: 'active' });
-        } else if (reg.installing) {
+        }
+        if (reg.installing) {
           attachWorkerStateListener(reg.installing);
         }
 

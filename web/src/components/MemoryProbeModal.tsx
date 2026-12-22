@@ -110,6 +110,7 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
 }) => {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const openedAtRef = useRef<number>(performance.now());
+  const pausedAt = useRef<number | null>(null);
   const submittedRef = useRef<boolean>(false);
 
   const [suitMask, setSuitMask] = useState<number>(0);
@@ -132,6 +133,7 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
   useEffect(() => {
     if (!probe) return;
     openedAtRef.current = performance.now();
+    pausedAt.current = document.hidden ? openedAtRef.current : null;
     submittedRef.current = false;
     setSubmitted(false);
     setSuitMask(0);
@@ -169,6 +171,26 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
         dialog.removeAttribute('open');
       }
     }
+  }, [probe]);
+
+  useEffect(() => {
+    if (!probe) return;
+    const pause = () => { pausedAt.current ??= performance.now(); };
+    const resume = () => {
+      if (document.hidden) return pause();
+      if (pausedAt.current !== null) {
+        openedAtRef.current += performance.now() - pausedAt.current;
+        pausedAt.current = null;
+      }
+    };
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('pagehide', pause);
+    window.addEventListener('pageshow', resume);
+    return () => {
+      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('pagehide', pause);
+      window.removeEventListener('pageshow', resume);
+    };
   }, [probe]);
 
   const currentAnswer = useMemo<ProbeAnswer | null>(() => {
@@ -246,8 +268,9 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
 
   useEffect(() => {
     if (!probe || timerPolicy.type !== 'StrictTimed' || submitted) return;
-    const deadline = openedAtRef.current + probe.timeoutMs;
     const interval = window.setInterval(() => {
+      if (pausedAt.current !== null || document.hidden) return;
+      const deadline = openedAtRef.current + probe.timeoutMs;
       const left = Math.max(0, Math.round(deadline - performance.now()));
       setRemainingMs(left);
       if (left <= 0) {

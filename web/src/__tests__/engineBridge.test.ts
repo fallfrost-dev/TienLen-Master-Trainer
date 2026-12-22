@@ -1,10 +1,11 @@
 import { act, renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createCombatHudContract,
   DEFAULT_RULE_CONFIG,
   HumanTableSnapshot,
   ProbeInstance,
+  PublicEvent,
 } from '../types/protocol.ts';
 import { useEngineBridge } from '../workers/useEngineBridge.ts';
 
@@ -30,6 +31,40 @@ class MockWorker {
 
 describe('useEngineBridge Worker State Machine', () => {
   const origWorker = globalThis.Worker;
+  const botTurnSnapshot: HumanTableSnapshot = {
+    humanSeat: 0,
+    myHand: 0b111,
+    public: {
+      config: DEFAULT_RULE_CONFIG,
+      isFirstGame: true,
+      startingPlayer: 0,
+      currentTurn: 1,
+      phase: 'Playing',
+      handCounts: [12, 13, 13, 13],
+      finishedOrder: [],
+      playedCardsMask: 1,
+      currentTrick: null,
+      publicScoresDelta: [0, 0, 0, 0],
+      eventHistory: [],
+    },
+    legalActions: [],
+    hudContract: createCombatHudContract('CombatStandard'),
+    engineStatus: 'ProbeActive',
+    roundScores: null,
+    fullDealHands: null,
+  };
+
+  const probe: ProbeInstance = {
+    probeId: 9,
+    kind: 'MissingSuitRecall',
+    firedAtEventSeq: 4,
+    lastRelevantEventSeq: 3,
+    playedCardsAtFire: 4,
+    window: 'TrickBoundary',
+    payload: { type: 'MissingSuit', rank: 12, polarity: 'Unseen' },
+    timeoutMs: 7000,
+  };
+
 
   beforeEach(() => {
     MockWorker.instances = [];
@@ -37,6 +72,7 @@ describe('useEngineBridge Worker State Machine', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     globalThis.Worker = origWorker;
   });
 
@@ -50,40 +86,6 @@ describe('useEngineBridge Worker State Machine', () => {
       tableWorker.emit({ type: 'READY', version: 'test' });
       aiWorker.emit({ type: 'READY', version: 'test' });
     });
-
-    const botTurnSnapshot: HumanTableSnapshot = {
-      humanSeat: 0,
-      myHand: 0b111,
-      public: {
-        config: DEFAULT_RULE_CONFIG,
-        isFirstGame: true,
-        startingPlayer: 0,
-        currentTurn: 1,
-        phase: 'Playing',
-        handCounts: [12, 13, 13, 13],
-        finishedOrder: [],
-        playedCardsMask: 1,
-        currentTrick: null,
-        publicScoresDelta: [0, 0, 0, 0],
-        eventHistory: [],
-      },
-      legalActions: [],
-      hudContract: createCombatHudContract('CombatStandard'),
-      engineStatus: 'ProbeActive',
-      roundScores: null,
-      fullDealHands: null,
-    };
-
-    const probe: ProbeInstance = {
-      probeId: 9,
-      kind: 'MissingSuitRecall',
-      firedAtEventSeq: 4,
-      lastRelevantEventSeq: 3,
-      playedCardsAtFire: 4,
-      window: 'TrickBoundary',
-      payload: { type: 'MissingSuit', rank: 12, polarity: 'Unseen' },
-      timeoutMs: 7000,
-    };
 
     act(() => {
       tableWorker.emit({ type: 'TABLE_SNAPSHOT', snapshot: botTurnSnapshot });
@@ -114,5 +116,96 @@ describe('useEngineBridge Worker State Machine', () => {
           (m as { seat?: number }).seat === 1,
       ),
     ).toBe(true);
+  });
+
+  const events: PublicEvent[] = [
+    { type: 'ComboPlayed', player: 1, isCut: false,
+      combo: { kind: { type: 'Single' }, mask: 8, highCard: 3 } },
+    { type: 'Passed', player: 2 },
+    { type: 'Passed', player: 3 },
+    { type: 'TrickWon', trickWinner: 1, nextLeader: 1 },
+  ];
+
+  function emitTurns(status: HumanTableSnapshot['engineStatus']) {
+    const table = MockWorker.instances[0]!;
+    for (const count of [1, 2, 4]) {
+      table.emit({ type: 'TABLE_SNAPSHOT', snapshot: {
+        ...botTurnSnapshot,
+        engineStatus: count === 4 ? status : 'Active',
+        public: { ...botTurnSnapshot.public, currentTurn: count === 4 ? 0 : count + 1,
+          eventHistory: events.slice(0, count) },
+        legalActions: [{ type: 'Pass' }],
+      } });
+    }
+  }
+
+  it('holds each batched action through the trick boundary, then accepts one submission', () => {
+    vi.useFakeTimers();
+    const { result } = renderHook(() => useEngineBridge('Master450'));
+    const table = MockWorker.instances[0]!;
+    act(() => emitTurns('Active'));
+    for (const event of events.slice(0, 3)) {
+      expect(result.current.playback).toEqual(event);
+      expect(result.current.inputLocked).toBe(true);
+      act(() => {
+        result.current.submitHumanAction({ type: 'Pass' });
+        vi.advanceTimersByTime(1199);
+      });
+      expect(result.current.playback).toEqual(event);
+      act(() => { vi.advanceTimersByTime(50); });
+    }
+    expect(result.current.inputLocked).toBe(false);
+    act(() => {
+      result.current.submitHumanAction({ type: 'Pass' });
+      result.current.submitHumanAction({ type: 'Pass' });
+    });
+    expect(table.posted.filter(m => (m as {type:string}).type === 'SUBMIT_HUMAN_ACTION')).toHaveLength(1);
+    expect(table.posted).toContainEqual(expect.objectContaining({budgetMs: 450}));
+  });
+
+  it('pauses on pagehide, gates the probe, and drops old round messages', () => {
+    vi.useFakeTimers();
+    const { result } = renderHook(() => useEngineBridge('Master450', 500));
+    const table = MockWorker.instances[0]!;
+    act(() => {
+      emitTurns('ProbeActive');
+      table.emit({ type: 'PROBE_TRIGGERED', probe });
+    });
+    act(() => { window.dispatchEvent(new Event('pagehide')); });
+    act(() => { vi.advanceTimersByTime(10000); });
+    expect(result.current.playback).toEqual(events[0]);
+    act(() => { window.dispatchEvent(new Event('pageshow')); });
+    for (let i = 0; i < 3; i++) {
+      expect(result.current.activeProbe).toBeNull();
+      act(() => { vi.advanceTimersByTime(550); });
+    }
+    expect(result.current.activeProbe).toEqual(probe);
+    act(() => {
+      result.current.startRound({ seed: 1, ruleConfig: DEFAULT_RULE_CONFIG,
+        memoryLevel: 2, assistanceMode: 'CombatStandard', cadence: 'Standard',
+        timerPolicy: { type: 'StrictTimed', autoSubmitOnExpire: true } });
+      table.emit({ type: 'PROBE_TRIGGERED', roundToken: 0, probe });
+      emitTurns('Terminal');
+    });
+    expect(result.current.snapshot).toBeNull();
+    expect(result.current.activeProbe).toBeNull();
+    expect(result.current.playback).toBeNull();
+  });
+
+  it('waits for the final visible turn before publishing a report', () => {
+    vi.useFakeTimers();
+    const { result, rerender } = renderHook((show) => useEngineBridge('Master450', 500, show),
+      { initialProps: true });
+    act(() => {
+      emitTurns('Terminal');
+      MockWorker.instances[0]!.emit({ type: 'ROUND_TERMINAL', forensicReport: { matchSeed: 5 } });
+    });
+    for (let i = 0; i < 3; i++) {
+      expect(result.current.forensicReport).toBeNull();
+      act(() => { vi.advanceTimersByTime(550); });
+    }
+    expect(result.current.forensicReport?.matchSeed).toBe(5);
+    rerender(false);
+    expect(result.current.forensicReport?.matchSeed).toBe(5);
   });
 });

@@ -2095,3 +2095,20 @@ dialog.probe-dialog::backdrop {
     scroll-behavior: auto !important;
   }
 }
+
+/* Keep the rank and suit of every card visible on a narrow table. */
+.center-trick__cards--long {
+  flex-wrap: nowrap;
+  gap: 0;
+}
+.center-trick__cards--long .playing-card + .playing-card {
+  margin-left: calc(clamp(21px, 6.5vw, 32px) - var(--card-w));
+}
+@media (max-width: 480px) {
+  .human-controls__meta { gap: 3px; }
+  .human-controls__meta .btn-link { min-height: 34px; padding-inline: 4px; }
+  #cfg-playback { max-width: 36vw; }
+}
+
+/* During playback the hand stays readable, including in strict memory modes. */
+.human-hand .playing-card:disabled { opacity: 1; }

@@ -22,7 +22,7 @@ import {
 import { smartChoices } from '../utils/smartSelect.ts';
 import { SAMPLE_HUMAN_HAND_CARDS } from '../utils/sampleData.ts';
 import { MobileHandLayout } from '../utils/storage.ts';
-import { WasmRuntimeStatus } from '../workers/useEngineBridge.ts';
+import { TurnEvent, WasmRuntimeStatus } from '../workers/useEngineBridge.ts';
 import { OpponentCardStack, PlayingCard } from './PlayingCard.tsx';
 
 export interface TableArenaProps {
@@ -33,6 +33,7 @@ export interface TableArenaProps {
   hudContract: CombatHudContract;
   probeActive: boolean;
   smartSelect?: boolean;
+  playback?: TurnEvent | null;
   inputLocked?: boolean;
   settingsOpen?: boolean;
   tableWasmStatus: WasmRuntimeStatus;
@@ -82,6 +83,7 @@ export const TableArena: React.FC<TableArenaProps> = ({
   hudContract,
   probeActive,
   smartSelect = true,
+  playback,
   inputLocked = false,
   settingsOpen = false,
   tableWasmStatus,
@@ -96,7 +98,7 @@ export const TableArena: React.FC<TableArenaProps> = ({
 }) => {
   type Selection = { ids: CardId[]; anchor?: CardId };
   const [history, setHistory] = useState<Selection[]>([]);
-  const current = history.at(-1);
+  const current = history[history.length - 1];
   const selectedIds = current?.ids ?? [];
   const remember = useCallback((next: Selection) => {
     setHistory(prev => [...prev.slice(-49), next]);
@@ -143,9 +145,9 @@ export const TableArena: React.FC<TableArenaProps> = ({
   const lastDragFinishedAtRef = useRef<number>(-Infinity);
 
   useEffect(() => {
-    const endSwipeIfActive = () => {
+    const endSwipeIfActive = (event: PointerEvent) => {
       const g = swipeGestureRef.current;
-      if (!g) return;
+      if (!g || g.pointerId !== event.pointerId) return;
       if (g.dragged) {
         lastDragFinishedAtRef.current = performance.now();
       }
@@ -319,7 +321,8 @@ export const TableArena: React.FC<TableArenaProps> = ({
     else setHistory(prev => [...prev.slice(0, -1), { ids }]);
   };
 
-  const handleHandPointerEnd = () => {
+  const handleHandPointerEnd = (event: React.PointerEvent) => {
+    if (swipeGestureRef.current?.pointerId !== event.pointerId) return;
     const g = swipeGestureRef.current;
     if (g && g.dragged) {
       lastDragFinishedAtRef.current = performance.now();
@@ -420,18 +423,21 @@ export const TableArena: React.FC<TableArenaProps> = ({
   ]);
 
   const events = snapshot?.public.eventHistory ?? [];
-  const trickCards = snapshot?.public.currentTrick
-    ? maskToCards(snapshot.public.currentTrick.combo.mask)
-    : [];
+  const trick = snapshot?.public.currentTrick;
+  const combo = playback?.type === 'ComboPlayed' ? playback.combo : trick?.combo;
+  const trickCards = combo ? maskToCards(combo.mask) : [];
+  const actor = playback?.player ?? trick?.lastPlayer;
+  const caption = playback?.type === 'Passed' ? 'Bỏ lượt'
+    : combo ? formatComboKindVi(combo.kind) : '';
 
   const renderSeat = (seat: PlayerId, areaClass: string) => {
     const meta = TABLE_SEATS[seat];
-    const isTurn =
+    const isTurn = playback ? playback.player === seat :
       !!snapshot &&
       snapshot.public.phase !== 'Terminal' &&
       snapshot.public.currentTurn === seat;
     const count = snapshot ? (snapshot.public.handCounts[seat] ?? 0) : 13;
-    const statusText = snapshot
+    const statusText = playback?.player === seat ? caption : snapshot
       ? !hudContract.showPassOrBombBadges && isCombatMode
         ? isTurn
           ? 'Đang nghĩ…'
@@ -500,22 +506,28 @@ export const TableArena: React.FC<TableArenaProps> = ({
             className={`center-trick ${probeActive ? 'arena-table-stage--veiled' : ''}`}
             aria-label="Khu vực bài trên bàn"
             data-testid="center-trick"
+            aria-live="polite"
+            aria-atomic="true"
+            data-actor={playback?.player}
+            data-action={playback?.type}
           >
-            {snapshot?.public.currentTrick ? (
+            {actor !== undefined ? (
               <>
-                <div className="center-trick__cards">
-                  {trickCards.map((cid) => (
-                    <PlayingCard key={cid} cardId={cid} compact />
-                  ))}
-                </div>
+                {trickCards.length > 0 && (
+                  <div className={`center-trick__cards${trickCards.length > 6 ? ' center-trick__cards--long' : ''}`}>
+                    {trickCards.map((cid) => (
+                      <PlayingCard key={cid} cardId={cid} compact />
+                    ))}
+                  </div>
+                )}
                 <div className="center-trick__caption">
                   <span>
-                    {TABLE_SEATS[snapshot.public.currentTrick.lastPlayer].name} ·{' '}
-                    {formatComboKindVi(snapshot.public.currentTrick.combo.kind)}
+                    {actor === 0 ? 'Bạn' : TABLE_SEATS[actor].name} · {caption}
+                    {playback?.type === 'Passed' && trick ? ` · Bài của ${trick.lastPlayer === 0 ? 'bạn' : TABLE_SEATS[trick.lastPlayer].name}` : ''}
                   </span>
-                  {snapshot.public.currentTrick.pendingCut ? (
+                  {trick?.pendingCut && playback?.type !== 'Passed' ? (
                     <span className="center-trick__cut">
-                      Chặt chồng +{snapshot.public.currentTrick.pendingCut.accumulatedPenalty}
+                      Chặt chồng +{trick.pendingCut.accumulatedPenalty}
                     </span>
                   ) : null}
                 </div>
@@ -612,6 +624,7 @@ export const TableArena: React.FC<TableArenaProps> = ({
                     <PlayingCard
                       cardId={cid}
                       interactive
+                      disabled={!canSelect}
                       selected={isSelected}
                       dimmed={allowDim}
                       onToggle={handleToggleCard}
@@ -629,6 +642,7 @@ export const TableArena: React.FC<TableArenaProps> = ({
                 type="button"
                 className="btn-link"
                 disabled={!!snapshot && !canSelect}
+                aria-label={`Xếp bài (${sortMode === 'rank' ? 'Giá trị' : 'Chất'})`}
                 onClick={handleCycleSort}
               >
                 {selectedIds.length ? 'Xếp' : `Xếp bài (${sortMode === 'rank' ? 'Giá trị' : 'Chất'})`}

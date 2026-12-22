@@ -2,6 +2,9 @@
 
 import {
   AssistanceMode,
+  AiWorkerResponse,
+  PlayerId,
+  TABLE_SEATS,
   HumanTableSnapshot,
   MatchForensicReport,
   ProbeInstance,
@@ -27,8 +30,12 @@ let activeSessionId: number | null = null;
 let activeAssistanceMode: AssistanceMode = 'CombatStandard';
 let lastWasmError = 'WASM Table/Memory engine not initialized yet.';
 
+let roundToken = 0;
+let aiPort: MessagePort;
+let pending: { requestId: string; seat: PlayerId } | null = null;
+
 function post(msg: TableWorkerResponse): void {
-  self.postMessage(msg);
+  self.postMessage({ ...msg, roundToken });
 }
 
 /**
@@ -45,10 +52,27 @@ export function sanitizeProbeForMode(
   return publicPrompt;
 }
 
-self.onmessage = async (event: MessageEvent<TableWorkerRequest>) => {
-  const msg = event.data;
+self.onmessage = (event: MessageEvent<TableWorkerRequest>) => handle(event.data);
+
+async function handle(msg: TableWorkerRequest) {
 
   if (msg.type === 'INIT_WASM') {
+    aiPort = msg.port;
+    aiPort.onmessage = (event: MessageEvent<AiWorkerResponse>) => {
+      const reply = event.data;
+      if (reply.type !== 'ACTION_CHOSEN' && reply.type !== 'ERROR') return;
+      if (!pending || pending.requestId !== reply.requestId) return;
+      const { seat } = pending;
+      pending = null;
+      if (reply.type === 'ERROR') {
+        post({ type: 'ERROR', message: reply.message });
+        return;
+      }
+      void handle({
+        type: 'APPLY_BOT_ACTION', seat, action: reply.action,
+        nowMs: Math.round(performance.now()),
+      });
+    };
     const res = await loadTienLenWasm(msg.wasmUrl);
     if (!res.ok) {
       wasmExports = null;
@@ -81,6 +105,9 @@ self.onmessage = async (event: MessageEvent<TableWorkerRequest>) => {
   try {
     switch (msg.type) {
       case 'START_ROUND': {
+        roundToken = msg.roundToken;
+        pending = null;
+        activeSessionId = null;
         activeAssistanceMode = msg.assistanceMode;
         const { ptr, len } = encodeUtf8ToWasm(wasmExports, msg);
         const sessionPtr = wasmExports.table_create_session!(ptr, len);
@@ -124,16 +151,22 @@ self.onmessage = async (event: MessageEvent<TableWorkerRequest>) => {
           post({ type: 'ERROR', message: 'No active table session.' });
           return;
         }
-        const viewPtr = wasmExports.table_project_ai_view!(activeSessionId, msg.seat);
-        const rawView = JSON.parse(decodeUtf8FromWasm(wasmExports, viewPtr));
-        post({
-          type: 'AI_VIEW_READY',
-          requestId: msg.requestId,
-          seat: msg.seat,
-          view: sanitizeAiView(rawView),
-          style: msg.style,
-        });
-        break;
+        // Non-candidates see the previous player during a private cut window.
+        // Resolve the candidate here. No hand or silent decline crosses the UI.
+        const seats: PlayerId[] = msg.masked ? [1, 2, 3] : [msg.seat];
+        for (const seat of seats) {
+          const ptr = wasmExports.table_project_ai_view!(activeSessionId, seat);
+          const view = sanitizeAiView(JSON.parse(decodeUtf8FromWasm(wasmExports, ptr)));
+          if (msg.masked && view.public.phase !== 'CutWindow') continue;
+          if (view.public.currentTurn !== seat || !view.legalActions.length) continue;
+          pending = { requestId: msg.requestId, seat };
+          aiPort.postMessage({
+            type: 'CHOOSE_ACTION', requestId: msg.requestId, view,
+            style: TABLE_SEATS[seat].archetype, budgetMs: msg.budgetMs,
+          });
+          return;
+        }
+        throw new Error('Không tìm thấy lượt bot hợp lệ.');
       }
 
       case 'SUBMIT_HUMAN_ACTION':
@@ -147,6 +180,7 @@ self.onmessage = async (event: MessageEvent<TableWorkerRequest>) => {
         if (wasmExports.dealloc) wasmExports.dealloc(ptr, len);
         const stepResult = JSON.parse(decodeUtf8FromWasm(wasmExports, outPtr)) as {
           snapshot: HumanTableSnapshot;
+          error?: string;
           triggeredProbe?: ProbeInstance;
           terminal?: {
             roundScores: [number, number, number, number];
@@ -155,6 +189,9 @@ self.onmessage = async (event: MessageEvent<TableWorkerRequest>) => {
           };
         };
 
+        if (stepResult.error || !stepResult.snapshot) {
+          throw new Error(stepResult.error ?? 'Thiếu trạng thái bàn bài.');
+        }
         post({ type: 'TABLE_SNAPSHOT', snapshot: stepResult.snapshot });
         if (stepResult.triggeredProbe) {
           post({
@@ -182,7 +219,10 @@ self.onmessage = async (event: MessageEvent<TableWorkerRequest>) => {
         const ack = JSON.parse(decodeUtf8FromWasm(wasmExports, outPtr)) as Extract<
           TableWorkerResponse,
           { type: 'PROBE_RECORDED' }
-        >;
+        > & { error?: string };
+        if (ack.type !== 'PROBE_RECORDED' || ack.probeId !== msg.probeId) {
+          throw new Error(ack.error ?? 'Phản hồi Probe không hợp lệ.');
+        }
         // Strip immediateFeedback in Combat* modes as a secondary guardrail
         if (activeAssistanceMode !== 'DrillFocused') {
           post({
@@ -217,4 +257,4 @@ self.onmessage = async (event: MessageEvent<TableWorkerRequest>) => {
       message: error instanceof Error ? error.message : String(error),
     });
   }
-};
+}

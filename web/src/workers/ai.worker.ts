@@ -38,6 +38,10 @@ self.onmessage = async (event: MessageEvent<AiWorkerRequest>) => {
   const msg = event.data;
 
   if (msg.type === 'INIT_WASM') {
+    const port = msg.port;
+    port.onmessage = (ev: MessageEvent<AiWorkerRequest>) => {
+      choose(ev.data, (reply) => port.postMessage(reply));
+    };
     const res = await loadTienLenWasm(msg.wasmUrl);
     if (!res.ok) {
       wasmExports = null;
@@ -59,6 +63,10 @@ self.onmessage = async (event: MessageEvent<AiWorkerRequest>) => {
     return;
   }
 
+  choose(msg, post);
+};
+
+function choose(msg: AiWorkerRequest, post: (reply: AiWorkerResponse) => void) {
   if (msg.type === 'CHOOSE_ACTION') {
     if (!wasmExports || !wasmExports.ai_choose_action_json) {
       post({
@@ -85,9 +93,10 @@ self.onmessage = async (event: MessageEvent<AiWorkerRequest>) => {
 
       const raw = decodeUtf8FromWasm(wasmExports, resultPtr);
       const parsed = JSON.parse(raw) as {
-        action: AiWorkerResponse extends { action: infer A } ? A : never;
+        action: Extract<AiWorkerResponse, { type: 'ACTION_CHOSEN' }>['action'];
         searchStats: AiSearchStats;
       };
+      if (!parsed.action || !parsed.searchStats) throw new Error('Master AI returned no action');
       const elapsedMs = Math.round(performance.now() - start);
 
       post({
@@ -107,4 +116,4 @@ self.onmessage = async (event: MessageEvent<AiWorkerRequest>) => {
       });
     }
   }
-};
+}

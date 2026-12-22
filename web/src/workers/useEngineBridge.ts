@@ -14,12 +14,11 @@ import {
   MatchForensicReport,
   MemoryErrorKind,
   MemoryLevel,
-  PlayerId,
   ProbeAnswer,
   ProbeCadence,
   ProbeInstance,
   RuleConfig,
-  TABLE_SEATS,
+  PublicEvent,
   TableWorkerResponse,
   TimerPolicy,
 } from '../types/protocol.ts';
@@ -27,13 +26,15 @@ import { makeCardId, maskFromCards } from '../utils/cards.ts';
 
 export type WasmRuntimeStatus = 'loading' | 'ready' | 'unavailable';
 
-export interface AiTimingTelemetry {
-  seat: PlayerId;
-  style: BotArchetype;
-  elapsedMs: number;
-  iterations: number;
-  determinizations: number;
-  solverUsed: AiSearchStats['solverUsed'];
+export type TurnEvent = Extract<PublicEvent, { type: 'ComboPlayed' | 'Passed' }>;
+interface Frame {
+  event: TurnEvent;
+  snapshot: HumanTableSnapshot;
+}
+
+function maskedCut(snap: HumanTableSnapshot) {
+  return snap.public.phase === 'Playing' &&
+    snap.public.currentTrick?.lastPlayer === snap.public.currentTurn;
 }
 
 export interface BenchmarkRunSample {
@@ -74,7 +75,9 @@ export interface EngineBridgeState {
   forensicReport: MatchForensicReport | null;
   roundScores: [number, number, number, number] | null;
   lastError: string | null;
-  recentBotTimings: AiTimingTelemetry[];
+  queue: Frame[];
+  roundToken: number;
+  submitting: boolean;
   benchmarkRunning: boolean;
   benchmarkReport: DeviceBenchmarkReport | null;
 }
@@ -218,7 +221,9 @@ function buildBenchmarkPositions(): Array<{
   ];
 }
 
-export function useEngineBridge(budgetPreset: AiBudgetPreset) {
+export function useEngineBridge(
+  budgetPreset: AiBudgetPreset, playbackMs = 1200, arenaVisible = true,
+) {
   const tableWorkerRef = useRef<Worker | null>(null);
   const aiWorkerRef = useRef<Worker | null>(null);
   const budgetMsRef = useRef<number>(AI_BUDGET_MS[budgetPreset]);
@@ -226,9 +231,8 @@ export function useEngineBridge(budgetPreset: AiBudgetPreset) {
 
   const activeRoundTokenRef = useRef<number>(0);
   const latestSnapshotRef = useRef<HumanTableSnapshot | null>(null);
-  const pendingBotSeatRef = useRef<
-    Map<string, { seat: PlayerId; style: BotArchetype; roundToken: number }>
-  >(new Map());
+  const submitted = useRef(false);
+  const [foreground, setForeground] = useState(!document.hidden);
   const pendingBenchmarkResolversRef = useRef<
     Map<
       string,
@@ -249,10 +253,51 @@ export function useEngineBridge(budgetPreset: AiBudgetPreset) {
     forensicReport: null,
     roundScores: null,
     lastError: null,
-    recentBotTimings: [],
+    queue: [],
+    roundToken: 0,
+    submitting: false,
     benchmarkRunning: false,
     benchmarkReport: null,
   });
+
+  const frame = state.queue[0];
+  const visible = foreground && arenaVisible;
+  useEffect(() => {
+    const hide = () => setForeground(false);
+    const show = () => setForeground(!document.hidden);
+    document.addEventListener('visibilitychange', show);
+    window.addEventListener('pagehide', hide);
+    window.addEventListener('pageshow', show);
+    return () => {
+      document.removeEventListener('visibilitychange', show);
+      window.removeEventListener('pagehide', hide);
+      window.removeEventListener('pageshow', show);
+    };
+  }, []);
+
+  // Start after React commits the head, never when a worker posts it.
+  // A suspended frame clock must not consume the remaining reading time.
+  useEffect(() => {
+    if (!frame || !visible) return;
+    let last: number | undefined;
+    let elapsed = 0;
+    let raf: number;
+    const tick = (now: number) => {
+      if (last !== undefined && !document.hidden && now - last < 250) {
+        elapsed += now - last;
+      }
+      last = now;
+      if (elapsed >= playbackMs && !document.hidden) {
+        setState(prev => prev.queue[0] === frame
+          ? { ...prev, queue: prev.queue.slice(1) }
+          : prev);
+      } else {
+        raf = requestAnimationFrame(tick);
+      }
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [frame, visible, playbackMs]);
 
   useEffect(() => {
     if (typeof Worker === 'undefined') {
@@ -276,25 +321,23 @@ export function useEngineBridge(budgetPreset: AiBudgetPreset) {
         !snap ||
         snap.engineStatus !== 'Active' ||
         snap.public.phase === 'Terminal' ||
-        snap.public.currentTurn === snap.humanSeat
+        (snap.public.currentTurn === snap.humanSeat && !maskedCut(snap))
       ) {
         return;
       }
       const seat = snap.public.currentTurn;
       const roundToken = activeRoundTokenRef.current;
       const requestId = `bot-${roundToken}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      const style: BotArchetype = TABLE_SEATS[seat].archetype ?? 'PredatorEV';
-      pendingBotSeatRef.current.set(requestId, { seat, style, roundToken });
       tableWorker.postMessage({
-        type: 'REQUEST_AI_VIEW',
-        requestId,
-        seat,
-        style,
+        type: 'REQUEST_AI_VIEW', requestId, seat,
+        masked: maskedCut(snap), budgetMs: budgetMsRef.current,
       });
     };
 
     tableWorker.onmessage = (event: MessageEvent<TableWorkerResponse>) => {
       const msg = event.data;
+      if (msg.type !== 'READY' && msg.type !== 'WASM_UNAVAILABLE' &&
+          (msg.roundToken ?? 0) !== activeRoundTokenRef.current) return;
       switch (msg.type) {
         case 'READY':
           setState((prev) => ({
@@ -311,40 +354,25 @@ export function useEngineBridge(budgetPreset: AiBudgetPreset) {
           }));
           break;
         case 'TABLE_SNAPSHOT': {
-          latestSnapshotRef.current = msg.snapshot;
-          setState((prev) => ({
-            ...prev,
-            snapshot: msg.snapshot,
-            lastError: null,
+          const snapshot = msg.snapshot;
+          const offset = latestSnapshotRef.current?.public.eventHistory.length ?? 0;
+          const frames: Frame[] = [];
+          for (const event of snapshot.public.eventHistory.slice(offset)) {
+            if (event.type === 'ComboPlayed' || event.type === 'Passed') {
+              frames.push({ event, snapshot });
+            }
+          }
+          latestSnapshotRef.current = snapshot;
+          submitted.current = false;
+          setState(prev => ({
+            ...prev, snapshot, queue: prev.queue.concat(frames),
+            submitting: false, lastError: null,
           }));
-          dispatchBotTurnIfNeeded(msg.snapshot);
-          break;
-        }
-        case 'AI_VIEW_READY': {
-          // Relay ONLY AiView to AiWorker (never GameState)
-          const cleanView: AiView = msg.view;
-          aiWorker.postMessage({
-            type: 'CHOOSE_ACTION',
-            requestId: msg.requestId,
-            view: cleanView,
-            budgetMs: budgetMsRef.current,
-            style: msg.style,
-          });
+          dispatchBotTurnIfNeeded(snapshot);
           break;
         }
         case 'PROBE_TRIGGERED':
-          if (latestSnapshotRef.current) {
-            latestSnapshotRef.current = {
-              ...latestSnapshotRef.current,
-              engineStatus: 'ProbeActive',
-            };
-          }
-          setState((prev) => ({
-            ...prev,
-            snapshot: latestSnapshotRef.current ?? prev.snapshot,
-            activeProbe: msg.probe,
-            lastProbeAck: null,
-          }));
+          setState(prev => ({ ...prev, activeProbe: msg.probe, lastProbeAck: null }));
           break;
         case 'PROBE_RECORDED': {
           const prevSnap = latestSnapshotRef.current;
@@ -370,22 +398,16 @@ export function useEngineBridge(budgetPreset: AiBudgetPreset) {
           break;
         }
         case 'ROUND_TERMINAL':
-          if (latestSnapshotRef.current) {
-            latestSnapshotRef.current = {
-              ...latestSnapshotRef.current,
-              engineStatus: 'Terminal',
-            };
-          }
           setState((prev) => ({
             ...prev,
-            snapshot: latestSnapshotRef.current ?? prev.snapshot,
             activeProbe: null,
             forensicReport: msg.forensicReport,
             roundScores: msg.roundScores,
           }));
           break;
         case 'ERROR':
-          setState((prev) => ({ ...prev, lastError: msg.message }));
+          submitted.current = false;
+          setState(prev => ({ ...prev, submitting: false, lastError: msg.message }));
           break;
       }
     };
@@ -416,29 +438,6 @@ export function useEngineBridge(budgetPreset: AiBudgetPreset) {
             return;
           }
 
-          const pending = pendingBotSeatRef.current.get(msg.requestId);
-          pendingBotSeatRef.current.delete(msg.requestId);
-          if (pending && pending.roundToken === activeRoundTokenRef.current) {
-            const telemetry: AiTimingTelemetry = {
-              seat: pending.seat,
-              style: pending.style,
-              elapsedMs: msg.searchStats.elapsedMs,
-              iterations: msg.searchStats.iterations,
-              determinizations: msg.searchStats.determinizations,
-              solverUsed: msg.searchStats.solverUsed,
-            };
-            setState((prev) => ({
-              ...prev,
-              recentBotTimings: [telemetry, ...prev.recentBotTimings].slice(0, 30),
-            }));
-            tableWorker.postMessage({
-              type: 'APPLY_BOT_ACTION',
-              seat: pending.seat,
-              action: msg.action,
-              nowMs: Math.round(performance.now()),
-              searchStats: msg.searchStats,
-            });
-          }
           break;
         }
         case 'ERROR':
@@ -451,15 +450,15 @@ export function useEngineBridge(budgetPreset: AiBudgetPreset) {
               benchResolver(new Error(msg.message));
               return;
             }
-            pendingBotSeatRef.current.delete(msg.requestId);
           }
           setState((prev) => ({ ...prev, lastError: msg.message }));
           break;
       }
     };
 
-    tableWorker.postMessage({ type: 'INIT_WASM', wasmUrl });
-    aiWorker.postMessage({ type: 'INIT_WASM', wasmUrl });
+    const { port1, port2 } = new MessageChannel();
+    tableWorker.postMessage({ type: 'INIT_WASM', wasmUrl, port: port1 }, [port1]);
+    aiWorker.postMessage({ type: 'INIT_WASM', wasmUrl, port: port2 }, [port2]);
 
     return () => {
       tableWorker.terminate();
@@ -483,7 +482,8 @@ export function useEngineBridge(budgetPreset: AiBudgetPreset) {
       if (!tableWorkerRef.current) return;
       activeRoundTokenRef.current += 1;
       latestSnapshotRef.current = null;
-      pendingBotSeatRef.current.clear();
+      const roundToken = activeRoundTokenRef.current;
+      submitted.current = false;
       setState((prev) => ({
         ...prev,
         activeProbe: null,
@@ -491,10 +491,10 @@ export function useEngineBridge(budgetPreset: AiBudgetPreset) {
         forensicReport: null,
         roundScores: null,
         lastError: null,
-        recentBotTimings: [],
+        roundToken, snapshot: null, queue: [], submitting: false,
       }));
       tableWorkerRef.current.postMessage({
-        type: 'START_ROUND',
+        type: 'START_ROUND', roundToken,
         ...params,
         humanSeat: 0,
         isFirstGame: true,
@@ -503,14 +503,22 @@ export function useEngineBridge(budgetPreset: AiBudgetPreset) {
     [],
   );
 
+  const snapshot = frame?.snapshot ?? state.snapshot;
+  const inputLocked = !!frame || state.submitting || !visible || !!state.activeProbe ||
+    (!!snapshot && (snapshot.engineStatus !== 'Active' || maskedCut(snapshot) ||
+      snapshot.public.currentTurn !== snapshot.humanSeat || !snapshot.legalActions.length));
+
   const submitHumanAction = useCallback((action: Action) => {
-    if (!tableWorkerRef.current) return;
+    if (!tableWorkerRef.current || inputLocked || !snapshot || submitted.current ||
+        snapshot !== latestSnapshotRef.current) return;
+    submitted.current = true;
+    setState(prev => ({ ...prev, submitting: true }));
     tableWorkerRef.current.postMessage({
       type: 'SUBMIT_HUMAN_ACTION',
       action,
       nowMs: Math.round(performance.now()),
     });
-  }, []);
+  }, [inputLocked, snapshot]);
 
   const submitProbeAnswer = useCallback(
     (
@@ -519,7 +527,9 @@ export function useEngineBridge(budgetPreset: AiBudgetPreset) {
       latencyMs: number,
       timedOut: boolean,
     ) => {
-      if (!tableWorkerRef.current) return;
+      if (!tableWorkerRef.current || frame || !visible ||
+          state.roundToken !== activeRoundTokenRef.current ||
+          state.activeProbe?.probeId !== probeId) return;
       tableWorkerRef.current.postMessage({
         type: 'SUBMIT_PROBE_ANSWER',
         probeId,
@@ -528,7 +538,7 @@ export function useEngineBridge(budgetPreset: AiBudgetPreset) {
         timedOut,
       });
     },
-    [],
+    [frame, visible, state.roundToken, state.activeProbe],
   );
 
   const runDeviceBenchmark = useCallback(
@@ -608,6 +618,12 @@ export function useEngineBridge(budgetPreset: AiBudgetPreset) {
 
   return {
     ...state,
+    snapshot,
+    playback: frame?.event ?? null,
+    inputLocked,
+    activeProbe: frame || !arenaVisible ? null : state.activeProbe,
+    forensicReport: frame ? null : state.forensicReport,
+    roundScores: frame ? null : state.roundScores,
     startRound,
     submitHumanAction,
     submitProbeAnswer,
