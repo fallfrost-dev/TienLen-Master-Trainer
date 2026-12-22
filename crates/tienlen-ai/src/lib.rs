@@ -12,6 +12,7 @@ pub mod endgame;
 pub mod ismcts;
 pub mod params;
 pub mod sim;
+mod threat;
 
 pub use baselines::{
     pick_heuristic_view_action, FlatPimcBot, GreedyLowestBot, HeuristicDecompBot, RandomBot,
