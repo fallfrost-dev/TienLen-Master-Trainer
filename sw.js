@@ -1,18 +1,24 @@
 /* Auto-generated offline-first Service Worker for Tiến Lên Master Trainer */
-const CACHE_NAME = "tienlen-master-offline-6ef053d4e63d";
+const CACHE_NAME = "tienlen-master-offline-bcc8a00c3d65";
 const CACHE_PREFIX = 'tienlen-master-offline-';
 const PRECACHE_PATHS = [
   "",
   "index.html",
   "assets/ai.worker-B3RzfyBR.js",
-  "assets/index-BLTOKrtj.css",
-  "assets/index-D7xzcrS_.js",
+  "assets/index-D1a20Pmp.js",
+  "assets/index-Dk91fpLc.css",
+  "assets/lora-latin-wght-normal-BiLcIKcI.woff2",
+  "assets/lora-vietnamese-wght-normal-CfJ7gtf3.woff2",
+  "assets/manrope-latin-wght-normal-B6Sd7_ZV.woff2",
+  "assets/manrope-vietnamese-wght-normal-CYN2vEce.woff2",
   "assets/table.worker-xbvN6jH_.js",
   "icons/apple-touch-icon-180.png",
   "icons/icon-192.png",
   "icons/icon-512.png",
   "icons/icon.svg",
+  "lora-license.txt",
   "manifest.webmanifest",
+  "manrope-license.txt",
   "wasm/tienlen_wasm.wasm"
 ];
 
