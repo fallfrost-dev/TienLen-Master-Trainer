@@ -53,6 +53,8 @@ struct TreeNode {
 /// 4. Availability-Adjusted PUCT SO-ISMCTS with Separable Hand Decomposition priors
 pub struct MasterAi {
     pub config: AiConfig,
+    /// Ablation bits: pruning, threat solver, table features.
+    pub modules: u8,
     rng: Xoshiro256PlusPlus,
     solver: EndgameSolver,
     last_stats: Option<AiSearchStats>,
@@ -63,6 +65,7 @@ impl MasterAi {
         let rng = Xoshiro256PlusPlus::from_seed(config.seed ^ 0x4D41_5354_4552_4149);
         Self {
             config,
+            modules: 5,
             rng,
             solver: EndgameSolver::new(),
             last_stats: None,
@@ -198,7 +201,7 @@ impl MasterAi {
         );
 
         let threat = ThreatSolver::estimate(view, belief, &mut self.rng.clone());
-        threat::prune_dominated_moves(view,&mut canon_root,&threat);
+        if self.modules & 1 != 0 { threat::prune_dominated_moves(view,&mut canon_root,&threat); }
         if canon_root.len() == 1 {
             let act = canon_root.as_slice()[0].to_action();
             return (
@@ -218,7 +221,7 @@ impl MasterAi {
         }
 
         let iters = self.config.iterations.max(16);
-        let iters = if threat.active { iters + iters*2/5 } else { iters };
+        let iters = if threat.active && self.modules & 2 != 0 { iters + iters*2/5 } else { iters };
         let mut nodes = Vec::with_capacity((iters as usize).min(4096) + 64);
         nodes.push(TreeNode::default());
 
@@ -245,7 +248,7 @@ impl MasterAi {
             true,
         );
 
-        threat::adjust(view,&threat,self.config.style,&root_candidates[..root_cand_len],&mut root_priors);
+        threat::adjust(self.modules,view,&threat,self.config.style,&root_candidates[..root_cand_len],&mut root_priors);
         for _iter in 0..iters {
             let sampled = belief.sample_determinization(&mut self.rng);
             let mut sim = SimState::from_view(view, sampled);
@@ -385,6 +388,7 @@ impl MasterAi {
                 &mut self.solver,
                 &mut scratch_rollout,
                 self.config.style,
+                self.modules & 4 != 0,
                 &mut self.rng,
             );
             let mut utility =
@@ -797,6 +801,7 @@ fn rollout_to_end(
     solver: &mut EndgameSolver,
     moves: &mut MoveList,
     style: BotArchetype,
+    table: bool,
     rng: &mut Xoshiro256PlusPlus,
 ) -> [i32; 4] {
     let mut plies = 0usize;
@@ -899,7 +904,7 @@ fn rollout_to_end(
                 let idx = rng.gen_range_usize(slice.len());
                 chosen = slice[idx];
             } else {
-                chosen = pick_heuristic_rollout_move(sim, actor, slice, params, style);
+                chosen = pick_heuristic_rollout_move(sim, actor, slice, params, style, table);
             }
         }
 
@@ -920,6 +925,7 @@ fn pick_heuristic_rollout_move(
     slice: &[PackedMove],
     params: &AiParams,
     style: BotArchetype,
+    table: bool,
 ) -> PackedMove {
     let hand = sim.hands[actor as usize];
     let counts = rank_counts_swar(hand);
@@ -991,7 +997,7 @@ fn pick_heuristic_rollout_move(
             + if style == BotArchetype::PredatorEV && min_opp <= 2 && pm.is_play() { 1.0 } else { 0.0 };
         // Do not simulate a low single lead into a one-card finish if a set is available.
         let next = (1..4).map(|d| (actor as usize + d) % 4).find(|&s|sim.hands[s] != 0);
-        let sc = if !sim.trick_active && next.is_some_and(|s|sim.hands[s].count_ones()==1) {
+        let sc = if table && !sim.trick_active && next.is_some_and(|s|sim.hands[s].count_ones()==1) {
             sc + if pm.mask().len() > 1 { 5.0 } else { rank_of(pm.high_card()) as f32 * 0.85 }
         } else { sc };
         if sc > best_score {

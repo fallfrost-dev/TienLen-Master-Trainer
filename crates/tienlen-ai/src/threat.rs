@@ -134,6 +134,7 @@ impl BotPolicy for BotArchetype {
     }
 }
 pub fn adjust(
+    modules: u8,
     v: &AiView,
     t: &ThreatSolver,
     style: BotArchetype,
@@ -151,44 +152,52 @@ pub fn adjust(
     let mut sum = 0.;
     for (i, &(m, _)) in candidates.iter().enumerate() {
         let mut bonus = style.prior(m, holding);
-        if t.active && counts[me] == 13 {
-            bonus += if m.is_pass() { -3.3 } else { 1.65 };
-        }
-        if let Some(c) = m.to_combo() {
-            let r = rank_of(c.high_card);
-            if counts[next] <= 2 && v.public.current_trick.is_none() && c.mask != v.my_hand {
-                bonus += if c.len() == 1 && r < 7 {
-                    -3.0
-                } else if c.len() == 2 {
-                    1.5 - 2. * t.shapes[next][0]
-                } else {
-                    1.2
-                };
+        if modules & 2 != 0 && v.public.current_trick.is_none() {
+            if m.mask().len() == 2 && counts[next] == 2 {
+                bonus -= 2. * t.shapes[next][0];
             }
-            if counts[next] == 3 && c.len() == 3 {
+            if m.mask().len() == 3 && counts[next] == 3 {
                 bonus -= t.shapes[next][2] + t.shapes[next][3];
             }
-            if counts[next] == 13 && r >= 9 && v.public.current_trick.is_some() {
-                bonus += 0.35;
+        }
+        if modules & 4 != 0 {
+            if t.active && counts[me] == 13 {
+                bonus += if m.is_pass() { -3.3 } else { 1.65 };
             }
-            if c.mask.0 & TWOS_MASK != 0 && t.active {
-                bonus += 0.7;
-            }
-            if (c.mask.0 & TWOS_MASK != 0 || c.is_bomb()) && t.bomb > 0.25 {
-                bonus -= 1.6 * t.bomb;
-            }
-            if !t.active
-                && counts[me] > 7
-                && v.public.current_trick.is_some()
-                && r >= 11
-                && candidates
-                    .iter()
-                    .any(|(alt, _)| alt.is_play() && alt.high_card() < 44)
-            {
-                bonus -= 0.8;
-            }
-            if style == BotArchetype::PredatorEV && counts[next] <= 2 && c.len() > 1 {
-                bonus += 0.5;
+            if let Some(c) = m.to_combo() {
+                let r = rank_of(c.high_card);
+                if counts[next] <= 2 && v.public.current_trick.is_none() && c.mask != v.my_hand {
+                    bonus += if c.len() == 1 && r < 7 {
+                        -3.0
+                    } else if c.len() == 2 {
+                        1.5
+                    } else {
+                        1.2
+                    };
+                }
+
+                if counts[next] == 13 && r >= 9 && v.public.current_trick.is_some() {
+                    bonus += 0.35;
+                }
+                if c.mask.0 & TWOS_MASK != 0 && t.active {
+                    bonus += 0.7;
+                }
+                if (c.mask.0 & TWOS_MASK != 0 || c.is_bomb()) && t.bomb > 0.25 {
+                    bonus -= 1.6 * t.bomb;
+                }
+                if !t.active
+                    && counts[me] > 7
+                    && v.public.current_trick.is_some()
+                    && r >= 11
+                    && candidates
+                        .iter()
+                        .any(|(alt, _)| alt.is_play() && alt.high_card() < 44)
+                {
+                    bonus -= 0.8;
+                }
+                if style == BotArchetype::PredatorEV && counts[next] <= 2 && c.len() > 1 {
+                    bonus += 0.5;
+                }
             }
         }
         priors[i] *= bonus.exp();
