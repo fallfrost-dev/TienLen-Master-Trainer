@@ -1,3 +1,4 @@
+import {TACTICAL_ERRORS, rollingRating} from '../utils/tactical.ts';
 import React, { useRef, useState } from 'react';
 import { OfflinePwaStatus } from '../pwa/registerSw.ts';
 import {
@@ -6,12 +7,10 @@ import {
   AssistanceMode,
   DrillArchetype,
   LEVEL_FOCUS_SPECS,
-  MEMORY_ERROR_ORDER,
   MemoryErrorKind,
   MemoryLevel,
   ProbeCadence,
   RuleConfig,
-  selectRecommendedDrill,
   TimerPolicy,
   UserMemoryProfile,
 } from '../types/protocol.ts';
@@ -116,8 +115,13 @@ export const DrillsAndRulesPanel: React.FC<DrillsAndRulesPanelProps> = ({
   onRunBenchmark,
   onLaunchDrill,
 }) => {
-  const recommended = selectRecommendedDrill(profile);
-  const recInfo = DRILL_INFO[recommended.archetype];
+  const rating = rollingRating(profile.tactical);
+  const rates = TACTICAL_ERRORS.map((_, index) => {
+    const attempts = profile.tactical?.attempts[index] ?? 0;
+    return attempts ? (profile.tactical?.errors[index] ?? 0) / attempts : null;
+  });
+  const worst = rates.indexOf(Math.max(0, ...rates.map(rate => rate ?? 0)));
+  const focus = (rates[worst] ?? 0) > 0 ? ([1, 3, 2, 4, 4, 5] as MemoryLevel[])[worst] : undefined;
 
   const [backupText, setBackupText] = useState('');
   const [backupStatus, setBackupStatus] = useState<string | null>(null);
@@ -147,7 +151,8 @@ export const DrillsAndRulesPanel: React.FC<DrillsAndRulesPanelProps> = ({
           <div>
             <h2 className="editorial-heading">Luyện trí nhớ</h2>
             <p className="setting-hint" style={{ marginTop: 4 }}>
-              Chọn một cấp để luyện đếm bài chiến thuật. Master AI giữ nguyên sức mạnh.
+              Hạng chiến thuật · {rating.grade ? rating.grade + ' (' + rating.score.toFixed(1) + '/100)'
+                : rating.count + '/20 câu để xếp hạng'}. Master AI giữ nguyên sức mạnh.
             </p>
           </div>
 
@@ -216,10 +221,10 @@ export const DrillsAndRulesPanel: React.FC<DrillsAndRulesPanelProps> = ({
           </div>
 
           <div className="stat-bars">
-            {MEMORY_ERROR_ORDER.map((kind, idx) => {
-              const ema = profile.errorEma[idx] ?? 0;
+            {TACTICAL_ERRORS.map((kind, idx) => {
+              const ema = rates[idx] ?? 0;
               const pct = Math.min(100, Math.round(ema * 100));
-              const isTarget = kind === recommended.worstError;
+              const isTarget = idx === worst && ema > 0;
               return (
                 <div key={kind} className="bar-row">
                   <span
@@ -237,30 +242,30 @@ export const DrillsAndRulesPanel: React.FC<DrillsAndRulesPanelProps> = ({
                     />
                   </div>
                   <span className="mono" style={{ textAlign: 'right' }}>
-                    {pct}%
+                    {rates[idx] == null ? '—' : pct + '%'}
                   </span>
                 </div>
               );
             })}
           </div>
 
-          <div className="recommended-drill">
+          {focus && <div className="recommended-drill">
             <div>
               <span className="editorial-heading" style={{ color: 'var(--accent-brass)' }}>
                 Ưu tiên khắc phục
               </span>
-              <strong className="recommended-drill__title">{recInfo.title}</strong>
-              <span className="setting-hint">{recInfo.description}</span>
+              <strong className="recommended-drill__title">{TACTICAL_ERRORS[worst]}</strong>
+              <span className="setting-hint">{LEVEL_FOCUS_SPECS[focus].subtitle}</span>
             </div>
             <button
               type="button"
               className="btn btn--primary"
               disabled={!wasmReady}
-              onClick={() => onLaunchDrill(recommended.archetype)}
+              onClick={() => onChangeMemoryLevel(focus)}
             >
-              Chạy Drill ưu tiên
+              Chọn L{focus}
             </button>
-          </div>
+          </div>}
         </section>
 
         <section className="editorial-section" aria-label="Bài tập mục tiêu">

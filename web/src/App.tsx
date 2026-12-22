@@ -308,6 +308,7 @@ export const App: React.FC = () => {
         cadence,
         timerPolicy,
         drillArchetype,
+        tacticalBalance: profile.tactical?.balance ?? [],
         userProfile: profile,
       });
       setActiveTab('arena');
@@ -536,6 +537,7 @@ export const App: React.FC = () => {
           hidden={activeTab !== 'forensic'}
         >
           <ForensicLab
+            progress={profile.tactical}
             report={engine.forensicReport}
             matchHistory={matchHistory}
           />
@@ -628,8 +630,8 @@ export const App: React.FC = () => {
         onPreviewSampleProbe={() => {
           setPreviewAck(null);
           setPreviewProbe(exactRecall ? { ...SAMPLE_PROBE_PREVIEW } : {
-            ...SAMPLE_PROBE_PREVIEW, kind: 'UnseenCountRecall',
-            payload: { type: 'UnseenRankCount', rank: 12 }, timeoutMs: 5000,
+            ...SAMPLE_PROBE_PREVIEW, kind: 'DeadCardInference',
+            payload: { type: 'Tactical', code: 1, prompt: 'Các đối thủ còn tổng cộng bao nhiêu lá 2?', options: [] }, timeoutMs: 5000,
           });
           setActiveTab('arena');
         }}

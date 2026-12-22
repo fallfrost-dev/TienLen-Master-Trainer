@@ -304,25 +304,18 @@ fn test_3_all_5_levels_probe_eligibility_filtering() {
     for lvl in MemoryLevel::ALL {
         let scheduler = ProbeScheduler::new(MemoryConfig::combat_default(lvl, 55));
         let questions = scheduler.build_eligible_probes(&ledger, &view0.public, TriggerWindow::TrickBoundary, None);
-        assert!(questions.iter().any(|(q,_)| matches!(q.payload, ProbePayload::UnseenRankCount {rank:12})
-            && q.expected == ProbeAnswer::Count(ledger.unseen_rank_count(12))));
-        let mut bombs = [false; 3];
-        let mut odds = false;
-        for (q, _) in questions {
-            match q.payload {
-                ProbePayload::OpponentCardCount { .. } | ProbePayload::UnseenRankCount { .. } => (),
-                ProbePayload::CanBeat { target } => {
-                    assert!(lvl.as_u8() >= 2);
-                    assert_eq!(target.mask.0 & ledger.my_hand.0, target.mask.0);
-                }
-                ProbePayload::DeadCardQuad { .. } => bombs[0] = true,
-                ProbePayload::DeadCardConsecutivePairs { num_pairs, .. } => bombs[num_pairs as usize - 2] = true,
-                ProbePayload::PairOdds { .. } => odds = true,
-                _ => panic!("unexpected strategic question {:?}", q.payload),
-            }
+        assert!(!questions.is_empty());
+        for (q,weight) in questions {
+            let ProbePayload::Tactical { code, options, confidence, .. } = q.payload else {
+                panic!("legacy question in strategy mode")
+            };
+            assert!((1..=9).contains(&code));
+            assert!([1,2,2,3,3,4,4,5,5][code as usize - 1] <= lvl.as_u8());
+            assert!(weight > 0.0);
+            if code == 7 { assert!(confidence >= 10); }
+            let ProbeAnswer::Count(index) = q.expected else { panic!("expected an index") };
+            assert!(options.is_empty() || (index as usize) < options.len());
         }
-        assert_eq!(bombs, [lvl.as_u8() >= 4; 3]);
-        assert_eq!(odds, lvl.as_u8() == 5);
     }
     // The optional exact recall exercise retains the legacy bank across levels.
     let get_probes = |lvl: MemoryLevel| -> Vec<ProbeInstance> {
@@ -1042,4 +1035,19 @@ fn exhausted_twos_are_distinct_from_no_response() {
     assert_eq!(score_probe(&probe, Some(&none_left), 7000, true), (1.0, 0.85));
     assert_eq!(score_probe(&probe, None, 7000, true), (0.0, 0.0));
     assert_eq!(score_probe(&probe, Some(&ProbeAnswer::SuitMask(1)), 500, false).0, 0.0);
+}
+
+#[test]
+fn tactical_credit_and_timeout_groups() {
+    for (code, group) in [0,1,2,1,1,3,4,5,5].into_iter().enumerate() {
+        let p = make_probe(ProbePayload::Tactical {
+            code: code as u8 + 1, prompt: String::new(), options: vec![],
+            accepted: vec![2], confidence: 90,
+        }, ProbeAnswer::Count(0), 6000);
+        assert_eq!(score_probe(&p, Some(&ProbeAnswer::Count(0)), 500, false), (1.,1.));
+        assert_eq!(score_probe(&p, None, 6000, true), (0.,0.));
+        assert_eq!(classify_probe_error(&p,None,true,0.).primary_error, Some(MemoryErrorKind::ALL[group]));
+        let score = score_probe(&p,Some(&ProbeAnswer::Count(2)),500,false);
+        assert_eq!(score.0, if code == 8 { 0.8 } else { 0. });
+    }
 }

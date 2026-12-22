@@ -353,6 +353,7 @@ test('ranked game continues to third, asks strategic questions and keeps placeme
     if (await probe.count()) {
       const title = await page.locator('#probe-modal-title').innerText();
       prompts.push(title);
+      await expect(probe.locator('.probe-eyebrow')).toContainText(/T0[123]/);
       if (/Ai đã về|Hai người nào/.test(title)) {
         expect(await page.locator('.arena-table-stage').getAttribute('data-phase')).toBeNull();
         await expect(probe.locator('.probe-choice')).toHaveCount(4);
@@ -380,12 +381,12 @@ test('ranked game continues to third, asks strategic questions and keeps placeme
   expect(order.slice().sort()).toEqual(['An','Bạn','Chương','Đan']);
   expect(prompts.length).toBeGreaterThan(0);
   expect(prompts.length).toBeLessThanOrEqual(2);
-  expect(prompts.every(t=>/tổng cộng|đang cầm|Nếu mở vòng/.test(t))).toBe(true);
+  expect(prompts.every(t=>/tổng cộng|lá lẻ lớn hơn|đủ 4 lá/.test(t))).toBe(true);
   await page.waitForFunction(()=>localStorage.tienlen_master_match_history_v1);
   const events = await page.evaluate(()=>JSON.parse(localStorage.tienlen_master_match_history_v1)[0].report.eventHistory);
   const shown = await page.evaluate(()=>window.turns.filter(t=>t.actor!==undefined).map(t=>Number(t.actor)));
   expect(shown).toEqual(events.filter(e=>['ComboPlayed','Passed'].includes(e.type)).map(e=>e.player));
-  await expect(page.getByText(/Tự do · Điểm bằng độ chính xác/)).toBeVisible();
+  await expect(page.getByText('Độ chính xác ván này')).toBeVisible();
   const finishers = events.filter(e=>e.type==='PlayerFinished').map(e=>['Bạn','Đan','Chương','An'][e.player]);
   expect(finishers).toEqual(order.slice(0,3));
   await page.reload();

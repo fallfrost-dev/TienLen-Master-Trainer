@@ -215,8 +215,8 @@ export interface LevelFocusSpec {
 export const LEVEL_FOCUS_SPECS: Record<MemoryLevel, LevelFocusSpec> = {
   1: {
     level: 1,
-    title: 'L1 · Đếm heo',
-    subtitle: 'Theo dõi heo còn ngoài tay và số lá từng đối thủ.',
+    title: 'L1 · Foundation',
+    subtitle: 'Đếm heo, A, K và Q còn ngoài tay bạn.',
     presenceMask: TWOS_MASK,
     exactSuitMask: TWOS_MASK,
     ownerAttributionMask: 0,
@@ -227,51 +227,51 @@ export const LEVEL_FOCUS_SPECS: Record<MemoryLevel, LevelFocusSpec> = {
   },
   2: {
     level: 2,
-    title: 'L2 · Bài lớn',
-    subtitle: 'Đếm Q, K, A, heo và xét khả năng chặn lá lẻ.',
+    title: 'L2 · Card Counter',
+    subtitle: 'Đếm lá lớn hơn và nhận biết giá trị đã ra đủ bốn lá.',
     presenceMask: HIGH_TIER_MASK,
     exactSuitMask: HIGH_TIER_MASK,
     ownerAttributionMask: HIGH_TIER_MASK,
     enablesDeadCardInference: false,
     enablesPassInference: false,
     enablesSequenceReconstruction: false,
-    difficultyWeight: 1.25,
+    difficultyWeight: 1.3,
   },
   3: {
     level: 3,
-    title: 'L3 · Đôi và sám',
-    subtitle: 'Theo dõi từ 9 đến heo, xét đôi và sám còn bị chặn.',
+    title: 'L3 · Card Master',
+    subtitle: 'Đọc đôi, sám, sảnh và xét khi chỉ còn tối đa hai bộ chặn.',
     presenceMask: MID_HIGH_MASK,
     exactSuitMask: JACK_TO_TWO_MASK,
     ownerAttributionMask: JACK_TO_TWO_MASK,
     enablesDeadCardInference: true,
     enablesPassInference: true,
     enablesSequenceReconstruction: false,
-    difficultyWeight: 1.55,
+    difficultyWeight: 1.6,
   },
   4: {
     level: 4,
-    title: 'L4 · Sảnh và hàng',
-    subtitle: 'Xét sảnh, tứ quý, ba và bốn đôi thông còn khả thi.',
+    title: 'L4 · Tactical Reader',
+    subtitle: 'Đọc tín hiệu bỏ lượt và đánh giá nguy cơ có hàng.',
     presenceMask: FULL_DECK_MASK,
     exactSuitMask: FULL_DECK_MASK,
     ownerAttributionMask: JACK_TO_TWO_MASK,
     enablesDeadCardInference: true,
     enablesPassInference: true,
     enablesSequenceReconstruction: false,
-    difficultyWeight: 1.85,
+    difficultyWeight: 2.0,
   },
   5: {
     level: 5,
-    title: 'L5 · Ước lượng rủi ro',
-    subtitle: 'Thêm xác suất có đôi khi chia ngẫu nhiên các lá chưa thấy.',
+    title: 'L5 · Grandmaster',
+    subtitle: 'Chia bài ít lượt nhất và chọn nước đi theo thế bàn.',
     presenceMask: FULL_DECK_MASK,
     exactSuitMask: FULL_DECK_MASK,
     ownerAttributionMask: FULL_DECK_MASK,
     enablesDeadCardInference: true,
     enablesPassInference: true,
     enablesSequenceReconstruction: true,
-    difficultyWeight: 2.25,
+    difficultyWeight: 2.5,
   },
 };
 
@@ -371,6 +371,7 @@ export type TrickStep =
   | { type: 'Pass'; eventSeq: number; player: PlayerId };
 
 export type ProbePayload =
+  | { type: 'Tactical'; code: number; prompt: string; options: string[] }
   | { type: 'FinishPlace'; placement: 1 | 2 }
   | { type: 'CanBeat'; target: Combo }
   | { type: 'PairOdds'; rank: Rank }
@@ -506,7 +507,15 @@ export interface LevelMasteryStats {
   latePhaseScore: number;
 }
 
+export interface TacticalProgress {
+  recent: Array<{code: number; score: number}>;
+  balance: boolean[];
+  errors: number[];
+  attempts: number[];
+}
+
 export interface UserMemoryProfile {
+  tactical?: TacticalProgress;
   totalMatches: number;
   totalProbes: number;
   /** EMA error rate [0..1] indexed by MEMORY_ERROR_ORDER. */
@@ -675,6 +684,7 @@ export type TableWorkerRequest =
       ruleConfig: RuleConfig;
       memoryLevel: MemoryLevel;
       assistanceMode: AssistanceMode;
+      tacticalBalance?: boolean[];
       exactRecall?: boolean;
       cadence: ProbeCadence;
       timerPolicy: TimerPolicy;

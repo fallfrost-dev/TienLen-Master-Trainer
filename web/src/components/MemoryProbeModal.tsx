@@ -45,6 +45,8 @@ export interface MemoryProbeModalProps {
 
 function buildQuestionPrompt(payload: ProbePayload): string {
   switch (payload.type) {
+    case 'Tactical':
+      return payload.prompt;
     case 'CanBeat':
       return 'Nếu mở vòng bằng ' + formatComboLabel(payload.target) +
         ', một đối thủ có thể chặn hoặc chặt được không?';
@@ -211,6 +213,7 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
     switch (p.type) {
       case 'MissingSuit':
         return suitMask === null ? null : { type: 'SuitMask', suitMask };
+      case 'Tactical':
       case 'UnseenRankCount':
       case 'OpponentCardCount':
         return countVal !== null ? { type: 'Count', count: countVal } : null;
@@ -331,6 +334,24 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
   const renderInputControls = () => {
     const p = probe.payload;
     switch (p.type) {
+      case 'Tactical': {
+        const max = p.code === 1 ? 4 : p.code === 2 ? 39 : 13;
+        const choices = p.options.length ? p.options : Array.from({length: max + 1}, (_, n) => String(n));
+        const cols = p.options.length ? (choices.some(s => s.length > 18) ? 1 : 2)
+          : 5;
+        return (
+          <div className="probe-grid" role="group" aria-label="Chọn đáp án"
+            style={{ gridTemplateColumns: 'repeat(' + cols + ', minmax(0, 1fr))' }}>
+            {choices.map((label, n) => (
+              <button key={n} type="button" className="probe-choice"
+                style={{paddingInline: 2, overflowWrap:'anywhere'}}
+                aria-pressed={countVal === n} disabled={submitted} onClick={() => setCountVal(n)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        );
+      }
       case 'MissingSuit':
         return (
           <div className="probe-grid probe-grid--cols-2" role="group" aria-label="Chọn chất">
@@ -680,7 +701,9 @@ export const MemoryProbeModal: React.FC<MemoryProbeModalProps> = ({
         <div className="probe-dialog__body">
           <div className="probe-dialog__header">
             <span className="probe-eyebrow">
-              Cấp {memoryLevel} · {probe.payload.type === 'PairOdds' ? 'Xác suất'
+              Cấp {memoryLevel} · {probe.payload.type === 'Tactical'
+                ? 'T0' + probe.payload.code + ([6, 7].includes(probe.payload.code) ? ' · Ước lượng' : '')
+                : probe.payload.type === 'PairOdds' ? 'Xác suất'
                 : ['CanBeat', 'DeadCardQuad', 'DeadCardConsecutivePairs'].includes(probe.payload.type)
                   ? 'Khả năng' : ['UnseenRankCount', 'OpponentCardCount'].includes(probe.payload.type)
                     ? 'Đếm chính xác' : 'Kiểm tra trí nhớ'}

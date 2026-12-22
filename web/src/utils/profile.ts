@@ -1,3 +1,4 @@
+import {recordTactical, validProgress} from './tactical.ts';
 import {
   MatchForensicReport,
   MEMORY_ERROR_ORDER,
@@ -18,6 +19,7 @@ export function readLocalProfile(): UserMemoryProfile | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as UserMemoryProfile;
     if (
+      !validProgress(parsed.tactical) ||
       !Array.isArray(parsed.errorEma) ||
       parsed.errorEma.length !== 6 ||
       !Array.isArray(parsed.levelMastery) ||
@@ -91,6 +93,7 @@ export function updateProfileFromReport(
   report: MatchForensicReport,
 ): UserMemoryProfile {
   const next: UserMemoryProfile = {
+    tactical: recordTactical(prev.tactical, report.probeAudits),
     totalMatches: prev.totalMatches + 1,
     totalProbes: prev.totalProbes + report.probeAudits.length,
     errorEma: [...prev.errorEma],
@@ -102,7 +105,8 @@ export function updateProfileFromReport(
   };
 
   for (const audit of report.probeAudits) {
-    const tested = testedErrorsForProbeKind(audit.probe.kind);
+    const tested = audit.probe.payload.type === 'Tactical'
+      ? [] : testedErrorsForProbeKind(audit.probe.kind);
     for (const kind of tested) {
       const idx = MEMORY_ERROR_ORDER.indexOf(kind);
       if (idx === -1) continue;

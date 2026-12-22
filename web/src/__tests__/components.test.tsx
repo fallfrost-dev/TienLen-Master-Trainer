@@ -267,7 +267,7 @@ describe('Minimalist UI Workspaces & Accessibility Tests', () => {
     expect(
       screen.getByText(/Master AI: 100% Locked \(Zero Nerf\)/i),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /L5 · Ước lượng rủi ro/i }));
+    fireEvent.click(screen.getByRole('button', { name: /L5 · Grandmaster/i }));
     expect(onChangeLevel).toHaveBeenCalledWith(5);
   });
 

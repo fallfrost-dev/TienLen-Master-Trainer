@@ -526,6 +526,7 @@ export function useEngineBridge(
       ruleConfig: RuleConfig;
       memoryLevel: MemoryLevel;
       assistanceMode: AssistanceMode;
+      tacticalBalance?: boolean[];
       exactRecall?: boolean;
       cadence: ProbeCadence;
       timerPolicy: TimerPolicy;

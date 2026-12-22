@@ -10,6 +10,7 @@ import {
   TimerPolicy,
   UserMemoryProfile,
 } from '../types/protocol.ts';
+import {validProgress} from './tactical.ts';
 import { saveUserMemoryProfile } from './profile.ts';
 
 export type MobileHandLayout = 'fan' | 'rows';
@@ -100,6 +101,7 @@ export function isValidUserMemoryProfile(val: unknown): val is UserMemoryProfile
   if (!val || typeof val !== 'object') return false;
   const p = val as Record<string, unknown>;
   if (
+    !validProgress((val as UserMemoryProfile).tactical) ||
     typeof p.totalMatches !== 'number' ||
     !Number.isFinite(p.totalMatches) ||
     p.totalMatches < 0 ||

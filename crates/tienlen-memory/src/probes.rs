@@ -67,6 +67,13 @@ pub enum QueryPolarity {
 /// Concrete typed probe question parameters.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProbePayload {
+    Tactical {
+        code: u8,
+        prompt: String,
+        options: Vec<String>,
+        accepted: Vec<u8>,
+        confidence: u8,
+    },
     CanBeat { target: Combo },
     PairOdds { rank: u8 },
     FinishPlace { placement: u8 },
@@ -123,7 +130,7 @@ impl ProbePayload {
     #[inline]
     pub const fn kind(&self) -> ProbeKind {
         match self {
-            Self::CanBeat { .. } | Self::PairOdds { .. } => ProbeKind::DeadCardInference,
+            Self::Tactical { .. } | Self::CanBeat { .. } | Self::PairOdds { .. } => ProbeKind::DeadCardInference,
             Self::FinishPlace { .. } | Self::RemainingPlayers => ProbeKind::FinishRecall,
             Self::MissingSuit { .. } => ProbeKind::MissingSuitRecall,
             Self::UnseenRankCount { .. } | Self::OpponentCardCount { .. } => {
@@ -147,6 +154,8 @@ impl ProbePayload {
     /// Canonical fingerprint to avoid repeating the exact same question inside a single round.
     pub fn fingerprint(&self) -> u64 {
         match *self {
+            Self::Tactical { code, ref prompt, .. } => prompt.bytes().fold(code as u64, |h, b|
+                h.wrapping_mul(257).wrapping_add(b as u64)),
             Self::CanBeat { target } => (1 << 60) | target.mask.0,
             Self::PairOdds { rank } => (2 << 60) | rank as u64,
             Self::MissingSuit { rank, polarity } => {
@@ -195,6 +204,9 @@ impl ProbePayload {
     pub const fn default_timeout_ms(&self, level: MemoryLevel) -> u32 {
         let is_l5 = matches!(level, MemoryLevel::L5Grandmaster);
         match self {
+            Self::Tactical { code, .. } => match code {
+                1 => 6000, 2 | 3 => 9000, 4 | 5 => 11000, _ => 15000,
+            },
             Self::CanBeat { .. } => 9000,
             Self::PairOdds { .. } => 15000,
             Self::UnseenRankCount { .. }
@@ -346,6 +358,32 @@ pub fn compute_probe_weight(
     base * mult
 }
 
+/// Persist only the past T05 classes. No live answer leaves the worker.
+#[derive(Clone, Debug, Default)]
+pub struct InformationGainFilter {
+    recent: std::collections::VecDeque<bool>,
+}
+
+impl InformationGainFilter {
+    pub fn record(&mut self, yes: bool) {
+        if self.recent.len() == 20 {
+            self.recent.pop_front();
+        }
+        self.recent.push_back(yes);
+    }
+
+    fn weight(&self, q: &ProbePayload, answer: &ProbeAnswer, base: f32) -> f32 {
+        match (q, answer) {
+            (ProbePayload::Tactical { code: 7, confidence: 0..=9, .. }, _) => 0.0,
+            (ProbePayload::Tactical { code: 5, .. }, ProbeAnswer::Count(n)) => {
+                let matches = self.recent.iter().filter(|&&v| v == (*n == 1)).count();
+                if matches * 5 > self.recent.len() * 3 { base * 0.3 } else { base }
+            }
+            _ => base,
+        }
+    }
+}
+
 /// Zero-cheat deterministic stochastic scheduler for in-game recall probes.
 #[derive(Clone, Debug)]
 pub struct ProbeScheduler {
@@ -356,6 +394,7 @@ pub struct ProbeScheduler {
     finish_probes: u16,
     last_finish_stage: usize,
     asked_fingerprints: Vec<u64>,
+    pub information_gain: InformationGainFilter,
 }
 
 impl ProbeScheduler {
@@ -368,6 +407,7 @@ impl ProbeScheduler {
             finish_probes: 0,
             last_finish_stage: 0,
             asked_fingerprints: Vec::new(),
+            information_gain: InformationGainFilter::default(),
         }
     }
 
@@ -515,6 +555,9 @@ impl ProbeScheduler {
     }
 
     fn trigger(&mut self, mut probe: ProbeInstance) -> ProbeDecision {
+        if let (ProbePayload::Tactical { code: 5, .. }, ProbeAnswer::Count(n)) = (&probe.payload, &probe.expected) {
+            self.information_gain.record(*n == 1);
+        }
         probe.probe_id = self.next_probe_id;
         self.next_probe_id += 1;
         self.probes_fired += 1;
@@ -540,19 +583,8 @@ impl ProbeScheduler {
 
         if !self.config.exact_recall {
             crate::strategy::questions(ledger, public, level.as_u8(), |payload, expected, weight| {
-                // Avoid spending two scarce interruptions on the same seat-count task.
-                let relevant = match payload {
-                    ProbePayload::OpponentCardCount { seat } => {
-                        if PlayerId::ALL.iter().any(|&prev| self.asked_fingerprints.contains(
-                            &ProbePayload::OpponentCardCount { seat: prev }.fingerprint()
-                        )) { return; }
-                        ledger.last_actor_event_seq(seat)
-                    }
-                    ProbePayload::UnseenRankCount { rank } | ProbePayload::PairOdds { rank }
-                    | ProbePayload::DeadCardQuad { rank } => ledger.latest_played_seq_for_rank(rank),
-                    _ => event_seq,
-                };
-                self.push_if_fresh(&mut out, payload, expected, relevant, event_seq,
+                let weight = self.information_gain.weight(&payload, &expected, weight);
+                self.push_if_fresh(&mut out, payload, expected, event_seq, event_seq,
                     played_count, window, weight);
             });
             return out;
@@ -641,24 +673,6 @@ impl ProbeScheduler {
                 );
             }
 
-            for seat in PlayerId::ALL {
-                if seat == ledger.human_seat || ledger.hand_counts[seat.index()] == 0 {
-                    continue;
-                }
-                let payload = ProbePayload::OpponentCardCount { seat };
-                let expected = ProbeAnswer::Count(ledger.hand_counts[seat.index()]);
-                let last_seq = ledger.last_actor_event_seq(seat).max(1);
-                self.push_if_fresh(
-                    &mut out,
-                    payload,
-                    expected,
-                    last_seq,
-                    event_seq,
-                    played_count,
-                    window,
-                    w_cnt * 0.55,
-                );
-            }
         }
 
         // 3. BombAndCutHistory
@@ -1226,4 +1240,26 @@ fn classify_trigger_window(
     }
 
     None
+}
+
+#[cfg(test)]
+mod filter_tests {
+    use super::*;
+    #[test]
+    fn only_reduce_overrepresented_class_in_last_twenty() {
+        let mut filter = InformationGainFilter::default();
+        let question = ProbePayload::Tactical {
+            code: 5, prompt: String::new(), options: vec![], accepted: vec![], confidence: 0,
+        };
+        for i in 0..20 { filter.record(i >= 8); }
+        let yes = ProbeAnswer::Count(1);
+        let no = ProbeAnswer::Count(0);
+        assert_eq!(filter.weight(&question,&yes,1.), 1.);
+        filter.record(true);
+        assert_eq!(filter.weight(&question,&yes,1.), 0.3);
+        assert_eq!(filter.weight(&question,&no,1.), 1.);
+        for _ in 0..20 { filter.record(false); }
+        assert_eq!(filter.weight(&question,&no,1.), 0.3);
+        assert_eq!(filter.weight(&question,&yes,1.), 1.);
+    }
 }

@@ -214,9 +214,14 @@ pub extern "C" fn table_create_session(ptr: *const u8, len: usize) -> *const u8 
         };
 
         let init_hand = game.ai_view(human_seat).my_hand;
-        let memory = MemoryEngine::new(mem_cfg, human_seat, init_hand)
+        let mut memory = MemoryEngine::new(mem_cfg, human_seat, init_hand)
             .map_err(|e| format!("{e:?}"))?;
 
+        if let Some(history) = json.get("tacticalBalance").and_then(Json::as_arr) {
+            for answer in history.iter().filter_map(Json::as_bool) {
+                memory.scheduler.information_gain.record(answer);
+            }
+        }
         let mut next_id_guard = NEXT_SESSION_ID.lock().unwrap();
         let session_id = *next_id_guard;
         *next_id_guard = session_id.wrapping_add(1).max(1);
@@ -406,7 +411,7 @@ pub extern "C" fn table_submit_probe(session_id: u32, ptr: *const u8, len: usize
         if session.assistance_mode == AssistanceMode::DrillFocused {
             let (acc, _) = score_probe(&probe, ans.as_ref(), latency_ms, timed_out);
             let cls = classify_probe_error(&probe, ans.as_ref(), timed_out, acc);
-            let is_correct = (acc - 1.0).abs() < 1e-6;
+            let is_correct = (acc - 1.0).abs() < 1e-6 || (matches!(probe.payload, ProbePayload::Tactical { code: 9, .. }) && acc >= 0.8);
             out.push_str(",\"immediateFeedback\":{\"isCorrect\":");
             out.push_str(if is_correct { "true" } else { "false" });
             out.push_str(",\"expected\":");
@@ -1193,6 +1198,16 @@ fn encode_probe_payload(out: &mut String, payload: &ProbePayload) {
         }
         ProbePayload::OwnerAttribution { card_id } => {
             let _ = write!(out, "{{\"type\":\"OwnerAttribution\",\"cardId\":{card_id}}}");
+        }
+        ProbePayload::Tactical { code, prompt, options, .. } => {
+            let _ = write!(out, "{{\"type\":\"Tactical\",\"code\":{code},\"prompt\":");
+            push_json_str(out, prompt);
+            out.push_str(",\"options\":[");
+            for (i, option) in options.iter().enumerate() {
+                if i > 0 { out.push(','); }
+                push_json_str(out, option);
+            }
+            out.push_str("]}");
         }
         ProbePayload::CanBeat { target } => {
             out.push_str("{\"type\":\"CanBeat\",\"target\":");
