@@ -52,6 +52,7 @@ test('Arena to analysis, exact and sampled branches, training',async({page})=>{
   await review.waitFor({state:'hidden'});
   await finish();
   await expect(review).toContainText('Ván gốc');
+  expect(await page.evaluate(()=>JSON.parse(localStorage['tienlen.behavior.v1']).games_played)).toBe(1);
   expect(await page.evaluate(()=>JSON.parse(localStorage.tienlen_master_match_history_v1).length)).toBe(1);
   await review.locator('input').check();
   await replay.tap();
