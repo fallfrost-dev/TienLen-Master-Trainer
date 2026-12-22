@@ -138,8 +138,10 @@ describe('Protocol & Rules Spec Invariants', () => {
 
   it('computes latency-weighted score and forensic grades accurately', () => {
     expect(computeLatencyWeightedScore(1.0, 1200, 5000, false)).toBe(1.0);
-    expect(computeLatencyWeightedScore(1.0, 5000, 5000, false)).toBeCloseTo(0.5, 5);
+    expect(computeLatencyWeightedScore(1.0, 5000, 5000, false)).toBeCloseTo(0.85, 5);
     expect(computeLatencyWeightedScore(1.0, 5000, 5000, true)).toBe(0);
+    expect(gradeForScore(98)).toBe('S+');
+    expect(gradeForScore(84.9)).toBe('B');
     expect(gradeForScore(95)).toBe('S');
     expect(gradeForScore(85)).toBe('A');
     expect(gradeForScore(74)).toBe('B');

@@ -91,6 +91,7 @@ export const App: React.FC = () => {
     initialPrefs.assistanceMode,
   );
   const [cadence, setCadence] = useState<ProbeCadence>(initialPrefs.cadence);
+  const [roundTimer, setRoundTimer] = useState(initialPrefs.timerPolicy);
   const [timerPolicy, setTimerPolicy] = useState<TimerPolicy>(
     initialPrefs.timerPolicy,
   );
@@ -291,6 +292,7 @@ export const App: React.FC = () => {
       setPreviewProbe(null);
       setPreviewAck(null);
       cue('deal');
+      setRoundTimer(timerPolicy);
       engine.startRound({
         seed,
         ruleConfig,
@@ -629,7 +631,7 @@ export const App: React.FC = () => {
         probe={activeProbe}
         memoryLevel={memoryLevel}
         assistanceMode={effectiveAssistanceMode}
-        timerPolicy={timerPolicy}
+        timerPolicy={engine.activeProbe ? roundTimer : timerPolicy}
         strictBlindProbeHand={hudContract.strictBlindProbeHand}
         immediateFeedback={engine.lastProbeAck?.immediateFeedback ?? null}
         onSubmit={handleProbeSubmit}

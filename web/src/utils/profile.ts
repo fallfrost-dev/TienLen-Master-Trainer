@@ -133,7 +133,7 @@ export function updateProfileFromReport(
       (1 - EMA_ALPHA) * (next.phaseErrorEma[pIdx] ?? 0) + EMA_ALPHA * pTarget;
   }
 
-  if (report.assistanceMode !== 'DrillFocused') {
+  if (report.probeAudits.length && report.assistanceMode !== 'DrillFocused') {
     const lvlIdx = Math.max(0, Math.min(4, report.level - 1));
     const lm = next.levelMastery[lvlIdx]!;
     lm.combatRounds += 1;
@@ -149,8 +149,8 @@ export function updateProfileFromReport(
     if (lateStats) {
       lm.latePhaseScore =
         lm.combatRounds === 1
-          ? lateStats.weightedScore * 100
-          : (1 - EMA_ALPHA) * lm.latePhaseScore + EMA_ALPHA * (lateStats.weightedScore * 100);
+          ? lateStats.weightedScore
+          : (1 - EMA_ALPHA) * lm.latePhaseScore + EMA_ALPHA * (lateStats.weightedScore);
     }
   }
 

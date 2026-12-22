@@ -434,7 +434,7 @@ export type SuitConfusionDetail = 'SameColorRed' | 'SameColorBlack' | 'CrossColo
 export type PhantomDetail = 'FalseUnseen' | 'FalsePlayed' | 'TimedOutEmpty';
 export type PhaseBucket = 'Early' | 'Mid' | 'Late';
 export type LagBucket = 'Short' | 'Medium' | 'Long';
-export type ForensicGrade = 'S' | 'A' | 'B' | 'C' | 'D';
+export type ForensicGrade = 'Unrated' | 'S+' | 'S' | 'A' | 'B' | 'C' | 'D';
 
 export interface PhaseStats {
   probeCount: number;
@@ -472,6 +472,7 @@ export interface MatchForensicReport {
   rawAccuracyPct: number;
   latencyWeightedScore: number;
   medianLatencyMs: number;
+  scoringMode?: TimerPolicy['type'];
   grade: ForensicGrade;
   /** Indexed in MEMORY_ERROR_ORDER (length 6). */
   errorCounts: [number, number, number, number, number, number];
@@ -572,13 +573,14 @@ export function computeLatencyWeightedScore(
   if (responseLatencyMs <= tFast) return clampedAcc;
   const span = Math.max(1, timeoutMs - tFast);
   const ratio = Math.max(0, Math.min(1, (responseLatencyMs - tFast) / span));
-  const speedFactor = 1.0 - 0.5 * ratio;
+  const speedFactor = 1.0 - 0.15 * ratio;
   return clampedAcc * speedFactor;
 }
 
 export function gradeForScore(score0To100: number): ForensicGrade {
+  if (score0To100 >= 98) return 'S+';
   if (score0To100 >= 92) return 'S';
-  if (score0To100 >= 82) return 'A';
+  if (score0To100 >= 85) return 'A';
   if (score0To100 >= 70) return 'B';
   if (score0To100 >= 55) return 'C';
   return 'D';

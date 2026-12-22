@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   CardId,
+  computeLatencyWeightedScore,
+  gradeForScore,
   MatchForensicReport,
   MEMORY_ERROR_ORDER,
   MemoryErrorKind,
@@ -145,7 +147,7 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
                   setShowSample(false);
                 }}
               >
-                #{matchHistory.length - idx} · Hạng {item.report.grade} (L
+                #{matchHistory.length - idx} · {item.report.probeAudits.length ? 'Hạng ' + item.report.grade : 'Chưa xếp hạng'} (L
                 {item.report.level} ·{' '}
                 {item.roundScores[0] >= 0
                   ? `+${item.roundScores[0]}`
@@ -187,6 +189,19 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
       </div>
     );
   }
+
+  const { probeAudits, scoringMode, grade } = activeReport;
+  const rated = probeAudits.length > 0;
+  const legacy = rated && !scoringMode && activeReport !== SAMPLE_FORENSIC_REPORT;
+  const compare = (score: number) => {
+    const rounded = Math.round(score * 10) / 10;
+    return rounded + ' (' + gradeForScore(rounded) + ')';
+  };
+  const timedComparison = legacy && probeAudits.every(a => a.probe?.timeoutMs > 0)
+    ? compare(100 * probeAudits.reduce((sum, a) => sum + computeLatencyWeightedScore(
+        a.accuracyRatio, a.responseLatencyMs, a.probe.timeoutMs, false,
+      ), 0) / probeAudits.length)
+    : null;
 
   const maxErrorCount = Math.max(1, ...activeReport.errorCounts);
   const humanHandMask = activeReport.fullDealHands?.[0] ?? 0;
@@ -238,6 +253,9 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
       </p>}
 
       {/* Top Editorial Metrics Band (Divided by hairlines, zero card boxes) */}
+      {!rated ? (
+        <p className="setting-hint">Chưa đủ dữ liệu để xếp hạng trí nhớ. Ván này không có câu hỏi.</p>
+      ) : <>
       <section className="metric-band" aria-label="Tổng quan điểm trí nhớ">
         <div className="metric-item metric-item--hero">
           <span className="metric-label">Hạng trí nhớ</span>
@@ -245,7 +263,7 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
             className="metric-value"
             style={{
               color:
-                activeReport.grade === 'S' || activeReport.grade === 'A'
+                grade === 'S+' || grade === 'S' || grade === 'A'
                   ? 'var(--accent-jade)'
                   : activeReport.grade === 'D'
                     ? 'var(--accent-crimson)'
@@ -256,7 +274,7 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
           </span>
         </div>
         <div className="metric-item">
-          <span className="metric-label">Điểm có trọng số</span>
+          <span className="metric-label">{legacy ? 'Điểm theo cách cũ' : 'Điểm trí nhớ'}</span>
           <span className="metric-value mono">
             {activeReport.latencyWeightedScore.toFixed(1)}
           </span>
@@ -270,7 +288,7 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
         <div className="metric-item">
           <span className="metric-label">Phản hồi trung vị</span>
           <span className="metric-value mono">
-            {activeReport.medianLatencyMs}ms
+            {(activeReport.medianLatencyMs / 1000).toFixed(2)} giây
           </span>
         </div>
         <div className="metric-item">
@@ -290,6 +308,22 @@ export const ForensicLab: React.FC<ForensicLabProps> = ({
           </span>
         </div>
       </section>
+
+      <p className="setting-hint">
+        {legacy ? <>
+          Ván cũ chưa lưu chế độ giờ. Nếu chấm lại theo tiêu chí mới, Tự do được {compare(activeReport.rawAccuracyPct)}
+          {timedComparison && ' · Đếm giờ được ' + timedComparison}.
+        </> : scoringMode === 'UntimedPractice'
+          ? 'Tự do · Điểm bằng độ chính xác. Thời gian chỉ để tham khảo.'
+          : 'Đếm giờ · Mỗi câu giữ trọn điểm trong 30% thời gian đầu, sau đó giảm dần tối đa 15% phần đúng.'}
+        {' '}{probeAudits.length} câu. Điểm thắng thua tính riêng.
+      </p>
+      <details className="setting-hint">
+        <summary>Thang điểm trí nhớ hiện tại</summary>
+        S+ từ 98 · S từ 92 · A từ 85 · B từ 70 · C từ 55 · D dưới 55.
+        {' '}Lấy trung bình các câu. Bỏ trống được 0 điểm.
+      </details>
+      </>}
 
       {/* Two-Column Editorial Split: 6-Class Taxonomy + Retention Decay */}
       <div className="editorial-split">

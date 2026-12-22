@@ -325,6 +325,12 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 </button>
               </div>
             </div>
+            <p className="setting-hint">
+              {timerPolicy.type === 'UntimedPractice'
+                ? 'Tự do chỉ chấm độ chính xác. Bạn có thể suy nghĩ bao lâu tùy ý.'
+                : 'Đếm giờ tính 85% theo độ chính xác, 15% theo tốc độ trên phần trả lời đúng. Bỏ trống được 0 điểm.'}
+              {' '}Thay đổi áp dụng từ ván tiếp theo.
+            </p>
 
             {assistanceMode === 'CombatProBlind' ? (
               <label className="setting-row setting-row--switch" htmlFor="cfg-strict-blind">

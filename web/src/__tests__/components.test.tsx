@@ -194,6 +194,20 @@ describe('Minimalist UI Workspaces & Accessibility Tests', () => {
     });
   });
 
+  it('compares both modes without rewriting legacy scores', () => {
+    const report = {
+      ...SAMPLE_FORENSIC_REPORT, rawAccuracyPct: 100, latencyWeightedScore: 50,
+      grade: 'D' as const,
+      probeAudits: SAMPLE_FORENSIC_REPORT.probeAudits.map(a => ({
+        ...a, accuracyRatio: 1, responseLatencyMs: 13678, weightedScore: 0.5,
+      })),
+    };
+    render(<ForensicLab report={report} />);
+    expect(screen.getByText(/Tự do được 100.*Đếm giờ được 85/)).toBeTruthy();
+    expect(screen.getByText('50.0')).toBeTruthy();
+    expect(report.grade).toBe('D');
+  });
+
   it('renders 52-card Forensic Matrix and 6-class error taxonomy in ForensicLab', () => {
     render(<ForensicLab report={SAMPLE_FORENSIC_REPORT} />);
 

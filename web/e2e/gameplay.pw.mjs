@@ -194,6 +194,7 @@ test('Intensive probe follows all actions and releases the human hand after an a
 
 test('instant win publishes and retains the forensic report after navigation', async ({page}) => {
   await open(page, 88);
+  await expect(page.getByText(/Chưa đủ dữ liệu để xếp hạng/)).toBeVisible();
   await expect(page.locator('#panel-forensic')).toBeVisible();
   await expect(page.getByTestId('forensic-52-matrix')).toBeVisible();
   await page.waitForFunction(() => localStorage.tienlen_master_match_history_v1);
@@ -331,7 +332,7 @@ test('ranked game continues to third, asks late questions and keeps placements a
   test.setTimeout(145000);
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.addInitScript(() => {
-    localStorage.tienlen_master_preferences_v1 ??= JSON.stringify({playbackMs:500,cadence:'Standard'});
+    localStorage.tienlen_master_preferences_v1 ??= JSON.stringify({playbackMs:500,cadence:'Standard',timerPolicy:{type:'UntimedPractice'}});
   });
   await open(page, 15);
   const result = page.locator('.finish-order');
@@ -378,6 +379,7 @@ test('ranked game continues to third, asks late questions and keeps placements a
   const events = await page.evaluate(()=>JSON.parse(localStorage.tienlen_master_match_history_v1)[0].report.eventHistory);
   const shown = await page.evaluate(()=>window.turns.filter(t=>t.actor!==undefined).map(t=>Number(t.actor)));
   expect(shown).toEqual(events.filter(e=>['ComboPlayed','Passed'].includes(e.type)).map(e=>e.player));
+  await expect(page.getByText(/Tự do · Điểm bằng độ chính xác/)).toBeVisible();
   const finishers = events.filter(e=>e.type==='PlayerFinished').map(e=>['Bạn','Đan','Chương','An'][e.player]);
   expect(finishers).toEqual(order.slice(0,3));
   await page.reload();
