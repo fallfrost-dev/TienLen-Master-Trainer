@@ -46,9 +46,11 @@ describe('Milestone 8: PWA Storage, Backup, Mobile Arena & Zero AI Nerf', () => 
 
   it('upgrades v1 preferences without changing training or Master settings', () => {
     const old = { memoryLevel: 5, aiBudget: 'Deep1000', batterySaver: true };
-    expect(sanitizePreferences(old)).toMatchObject({ ...old, playbackMs: 1200, smartSelect: true });
+    expect(sanitizePreferences(old)).toMatchObject({ ...old, playbackMs: 2000, smartSelect: true });
     expect(sanitizePreferences({ playbackMs: 100 }).playbackMs).toBe(500);
-    expect(sanitizePreferences({ playbackMs: 9999 }).playbackMs).toBe(3000);
+    expect(sanitizePreferences({ playbackMs: 9999 }).playbackMs).toBe(5000);
+    expect(sanitizePreferences({ playbackMs: 1200 }).playbackMs).toBe(2000);
+    expect(sanitizePreferences({ pacingVersion: 2, playbackMs: 1200 }).playbackMs).toBe(1200);
     savePreferences({ ...getDefaultPreferences(), smartSelect: false, playbackMs: 1700 });
     expect(loadPreferences()).toMatchObject({ smartSelect: false, playbackMs: 1700 });
   });

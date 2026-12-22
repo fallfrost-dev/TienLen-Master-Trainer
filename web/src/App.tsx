@@ -151,6 +151,7 @@ export const App: React.FC = () => {
       aiBudget,
       effects,
       playbackMs,
+      pacingVersion: 2,
       smartSelect,
       mobileHandLayout,
       batterySaver,

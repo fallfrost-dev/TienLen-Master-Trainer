@@ -642,14 +642,6 @@ button:disabled {
   padding: var(--space-3);
 }
 
-.center-trick__cards {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 .center-trick__caption {
   display: inline-flex;
   align-items: center;
@@ -1786,10 +1778,6 @@ dialog.probe-dialog::backdrop {
     --card-w: clamp(44px, 12vw, 52px);
   }
 
-  .center-trick__cards {
-    gap: 6px;
-  }
-
   /* All 13 cards strictly 5:7, arched fan, zero left/right bleed */
   .human-hand {
     min-height: 98px;
@@ -2096,14 +2084,6 @@ dialog.probe-dialog::backdrop {
   }
 }
 
-/* Keep the rank and suit of every card visible on a narrow table. */
-.center-trick__cards--long {
-  flex-wrap: nowrap;
-  gap: 0;
-}
-.center-trick__cards--long .playing-card + .playing-card {
-  margin-left: calc(clamp(21px, 6.5vw, 32px) - var(--card-w));
-}
 @media (max-width: 480px) {
   .human-controls__meta { gap: 3px; }
   .human-controls__meta .btn-link { min-height: 34px; padding-inline: 4px; }

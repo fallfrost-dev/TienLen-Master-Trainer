@@ -357,7 +357,6 @@ export const TableArena: React.FC<TableArenaProps> = ({
   const { stage, captureHand } = useTableMotion(
     { motion, phase, visible, finishMotion, cue }, playback,
     activeHandCards.join(',') + mobileHandLayout,
-    playback?.type === 'ComboPlayed' ? playback.combo.mask : snapshot?.public.currentTrick?.combo.mask,
   );
   const handlePlaySelected = useCallback(() => {
     if (!canSelect) return;
@@ -438,13 +437,15 @@ export const TableArena: React.FC<TableArenaProps> = ({
 
   const events = snapshot?.public.eventHistory ?? [];
   const trick = snapshot?.public.currentTrick;
-  const combo = playback?.type === 'ComboPlayed' ? playback.combo : trick?.combo;
-  const trickCards = combo ? maskToCards(combo.mask) : [];
-  const actor = playback?.player ?? trick?.lastPlayer;
+  // Only TrickWon closes the public prefix. Passes and cuts stay in the trick.
+  const start = events.map(e => e.type).lastIndexOf('TrickWon') + 1;
+  const plays = !phase && snapshot?.public.phase === 'Terminal' ? []
+    : events.slice(start).filter(e => e.type === 'ComboPlayed');
+  const latest = plays[plays.length - 1];
+  const actor = playback?.player ?? latest?.player;
   const caption = playback?.type === 'Passed' ? 'Bỏ lượt'
-    : combo ? formatComboKindVi(combo.kind) : '';
-
-  const winner = phase === 'collect' ? trick?.lastPlayer ?? actor : undefined;
+    : latest ? formatComboKindVi(latest.combo.kind) + (latest.isCut ? ' · Chặt' : '') : '';
+  const winner = phase === 'collect' ? latest?.player : undefined;
   const waiting = !snapshot && !previewHandActive && wasmReady;
   const renderSeat = (seat: PlayerId, areaClass: string) => {
     const meta = TABLE_SEATS[seat];
@@ -523,7 +524,7 @@ export const TableArena: React.FC<TableArenaProps> = ({
           {renderSeat(1, 'opponent-seat--left')}
 
           <div
-            className={`center-trick ${probeActive ? 'arena-table-stage--veiled' : ''}`}
+            className={`center-trick ${actor !== undefined ? 'center-trick--occupied' : ''} ${probeActive ? 'arena-table-stage--veiled' : ''}`}
             aria-label="Khu vực bài trên bàn"
             data-testid="center-trick"
             aria-live="polite"
@@ -533,17 +534,34 @@ export const TableArena: React.FC<TableArenaProps> = ({
           >
             {actor !== undefined ? (
               <>
-                {trickCards.length > 0 && (
-                  <div className={`center-trick__cards${trickCards.length > 6 ? ' center-trick__cards--long' : ''}`}>
-                    {trickCards.map((cid) => (
-                      <PlayingCard key={cid} cardId={cid} compact />
-                    ))}
-                  </div>
-                )}
+                <div className="trick-layout">
+                  {([2, 1, 3, 0] as const).map(seat => {
+                    const groups = plays.filter(play => play.player === seat);
+                    if (!groups.length) return null;
+                    const count = groups.reduce((n, play) => n + maskToCards(play.combo.mask).length, 0);
+                    return (
+                      <div key={seat} className="trick-seat" data-owner={seat}
+                        aria-label={seat === 0 ? 'Bạn' : TABLE_SEATS[seat].name}
+                        style={{ '--count': count, '--steps': Math.max(1, count - 1), '--breaks': groups.length - 1 } as React.CSSProperties}>
+                        {groups.map(play => (
+                          <div key={play.combo.mask} className="trick-group" data-latest={play === latest}
+                            data-cut={play.isCut} aria-current={play === latest}>
+                            {maskToCards(play.combo.mask).map(cid => (
+                              <div key={cid} className="trick-tile" data-tile={cid}>
+                                <PlayingCard cardId={cid} compact />
+                                {phase === 'collect' && <div className="card-back card-back--stacked" aria-hidden="true" />}
+                              </div>
+                            ))}
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })}
+                </div>
                 <div className="center-trick__caption">
                   <span>
                     {actor === 0 ? 'Bạn' : TABLE_SEATS[actor].name} · {caption}
-                    {playback?.type === 'Passed' && trick ? ` · Bài của ${trick.lastPlayer === 0 ? 'bạn' : TABLE_SEATS[trick.lastPlayer].name}` : ''}
+                    {playback?.type === 'Passed' && latest ? ` · Bài của ${latest.player === 0 ? 'bạn' : TABLE_SEATS[latest.player].name}` : ''}
                   </span>
                   {trick?.pendingCut && playback?.type !== 'Passed' ? (
                     <span className="center-trick__cut">

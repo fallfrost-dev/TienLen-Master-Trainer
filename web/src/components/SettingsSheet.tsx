@@ -387,13 +387,11 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 onChange={e => onEffects?.({ ...effects, volume: e.target.valueAsNumber })} />
             </label>}
             <label className="setting-row" htmlFor="cfg-playback">
-              <span className="setting-label">Mỗi lượt đánh · {(playbackMs / 1000).toFixed(1).replace('.', ',')} giây</span>
-              <input id="cfg-playback" type="range" min="500" max="3000" step="100"
+              <span className="setting-label">Quan sát sau khi đáp · {(playbackMs / 1000).toFixed(1).replace('.', ',')} giây</span>
+              <input id="cfg-playback" type="range" min="500" max="5000" step="100"
                 value={playbackMs} onChange={(e) => onChangePlaybackMs(e.target.valueAsNumber)} />
             </label>
-            {effects.motion && playbackMs < 1200 && <p className="setting-hint">
-              Khi bài bay, bạn có ít nhất 1,2 giây quan sát sau khi bài đáp.
-            </p>}
+            <p className="setting-hint">Chỉ tính khi bạn đang xem bàn và tất cả lá đã đáp.</p>
             <label className="setting-row setting-row--switch" htmlFor="cfg-smart">
               <div>
                 <span className="setting-label">Smart Select</span>

@@ -35,6 +35,7 @@ export interface AppPreferences {
   mobileHandLayout: MobileHandLayout;
   batterySaver: boolean;
   playbackMs: number;
+  pacingVersion: 2;
   smartSelect: boolean;
 }
 
@@ -78,7 +79,8 @@ export function getDefaultPreferences(): AppPreferences {
     aiBudget: 'Master450',
     mobileHandLayout: 'fan',
     batterySaver: false,
-    playbackMs: 1200,
+    playbackMs: 2000,
+    pacingVersion: 2,
     smartSelect: true,
   };
 }
@@ -297,8 +299,10 @@ export function sanitizePreferences(raw: unknown): AppPreferences {
     aiBudget,
     mobileHandLayout,
     effects,
-    playbackMs: typeof r.playbackMs === 'number' && Number.isFinite(r.playbackMs)
-      ? Math.max(500, Math.min(3000, Math.round(r.playbackMs / 100) * 100))
+    // v1 stored its default on every launch, even when the slider was untouched.
+    pacingVersion: 2,
+    playbackMs: (r.pacingVersion === 2 || r.playbackMs !== 1200) && typeof r.playbackMs === 'number' && Number.isFinite(r.playbackMs)
+      ? Math.max(500, Math.min(5000, Math.round(r.playbackMs / 100) * 100))
       : def.playbackMs,
     smartSelect: typeof r.smartSelect === 'boolean' ? r.smartSelect : def.smartSelect,
     batterySaver:

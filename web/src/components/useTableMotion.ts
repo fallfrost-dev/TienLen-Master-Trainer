@@ -19,12 +19,11 @@ function offset(from: DOMRect, to: DOMRect, scale: number, tilt: number) {
 
 export function useTableMotion(
   { motion, phase, visible, finishMotion, cue }: TableMotion,
-  event: TurnEvent | null | undefined, handKey: string, mask?: number,
+  event: TurnEvent | null | undefined, handKey: string,
 ) {
   const stage = useRef<HTMLDivElement>(null);
   const sources = useRef(new Map<string, DOMRect>());
   const oldHand = useRef(new Map<string, DOMRect>());
-  const previous = useRef<{ node: HTMLElement; box: DOMRect; mask: number } | null>(null);
   const sounded = useRef<TurnEvent | null>(null);
 
   const captureHand = useCallback(() => {
@@ -61,13 +60,6 @@ export function useTableMotion(
   useLayoutEffect(() => {
     const root = stage.current;
     if (!root || !visible) return;
-    const pile = root.querySelector<HTMLElement>('.center-trick__cards');
-    const prior = previous.current;
-    const old = prior && mask !== prior.mask ? prior : null;
-    if (pile && mask && motion && (old || !prior)) previous.current = { node: pile.cloneNode(true) as HTMLElement,
-      box: pile.getBoundingClientRect(), mask };
-    else if (!mask || !motion || phase === 'collect') previous.current = null;
-
     if (event?.type === 'ComboPlayed' && sounded.current !== event) {
       sounded.current = event;
       cue?.('play');
@@ -76,7 +68,9 @@ export function useTableMotion(
     if (!root.animate) { finishMotion?.(); return; }
     const center = root.querySelector<HTMLElement>('.center-trick')!;
     const box = center.getBoundingClientRect();
-    const cards = Array.from(pile?.children ?? []) as HTMLElement[];
+    const cards = Array.from(root.querySelectorAll<HTMLElement>(
+      phase === 'collect' ? '.trick-tile' : '[data-latest="true"] .trick-tile',
+    ));
     const targets = cards.map(card => card.getBoundingClientRect());
     const animations: Animation[] = [];
     const ghosts: HTMLElement[] = [];
@@ -100,7 +94,7 @@ export function useTableMotion(
       const back = root.querySelector<HTMLElement>('.card-back');
       if (back) {
         // Send backs in small packets, without any private hand data.
-        const passes = root.closest('.app-shell--battery-saver') ? 1 : 3;
+        const passes = root.closest('.app-shell--battery-saver') || root.clientWidth < 960 ? 1 : 3;
         for (let i = 0; i < passes * 4; i++) {
           const seat = i % 4;
           const to = seat < 3 ? stacks[seat] : handsAt[passes === 1 ? 6 : Math.floor(i / 4) * 5 + 1];
@@ -114,16 +108,25 @@ export function useTableMotion(
             235, i * 31);
         }
       }
-      hands.forEach((card, i) => run(card, [
-        { opacity: 0, transform: 'translateY(-12px) scale(.94)' },
-        { opacity: 1, transform: 'none' },
-      ], 160, 195 + i * 19));
+      const hand = root.querySelector<HTMLElement>('.human-hand');
+      if (hand) run(hand, [
+        { opacity: 0, transform: 'translateY(-12px)' }, { opacity: 1, transform: 'none' },
+      ], 190, 195);
       seats.forEach((seat, i) => run(seat, [{ opacity: 0 }, { opacity: 1 }], 240, 120 + i * 32));
     } else if (phase === 'collect') {
       const winner = root.querySelector<HTMLElement>('[data-winner="true"]');
       const dest = (winner ?? root.querySelector('.opponent-seat--top')!).getBoundingClientRect();
-      cards.forEach((card, i) => run(card, [{ opacity: 1, transform: 'none' },
-        { opacity: 0, transform: offset(dest, targets[i]!, .42, 9) }], 235));
+      // All faces fold away before any back moves to the winner.
+      cards.forEach((card, i) => {
+        run(card.firstElementChild as HTMLElement, [
+          { transform: 'scaleX(1)' }, { transform: 'scaleX(0)' },
+        ], 130);
+        run(card.lastElementChild as HTMLElement, [
+          { transform: 'scaleX(0)' }, { transform: 'scaleX(1)' },
+        ], 130, 130);
+        run(card, [{ opacity: 1, transform: 'none' },
+          { opacity: 0, transform: offset(dest, targets[i]!, .42, 9) }], 260, 395);
+      });
       if (root.dataset.terminal === 'true') {
         const hands = root.querySelectorAll<HTMLElement>('.human-hand, .card-back-stack');
         hands.forEach(el => run(el, [{opacity: 1}, {opacity: 0, transform:'translateY(-12px)'}], 245));
@@ -133,12 +136,8 @@ export function useTableMotion(
       const start = (seat?.querySelector('.card-back-stack') ?? seat ??
         root.querySelector('.human-hand')!).getBoundingClientRect();
       const tilt = [0, -13, 4, 13][event.player]!;
-      if (old) {
-        ghost(old.node, old.box);
-        run(old.node, [{opacity: 1}, {opacity: 0, transform: 'translateY(-16px) scale(.89)'}], 205);
-      }
       cards.forEach((card, i) => {
-        const origin = event.player === 0 ? sources.current.get(card.dataset.cardId!) ?? start : start;
+        const origin = event.player === 0 ? sources.current.get(card.dataset.tile!) ?? start : start;
         run(card, [
           { transform: offset(origin, targets[i]!, event.player === 0 ? 1 : .58, tilt), opacity: .75 },
           { opacity: 1, offset: .3 }, { transform: 'none', opacity: 1 },
@@ -157,6 +156,6 @@ export function useTableMotion(
       animations.forEach(a => a.cancel());
       ghosts.forEach(el => el.remove());
     };
-  }, [event, phase, visible, motion, finishMotion, mask, cue]);
+  }, [event, phase, visible, motion, finishMotion, cue]);
   return { stage, captureHand };
 }

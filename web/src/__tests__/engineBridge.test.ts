@@ -149,10 +149,10 @@ describe('useEngineBridge Worker State Machine', () => {
       expect(result.current.inputLocked).toBe(true);
       act(() => {
         result.current.submitHumanAction({ type: 'Pass' });
-        vi.advanceTimersByTime(1199);
+        vi.advanceTimersByTime(1999);
       });
       expect(result.current.playback).toEqual(event);
-      act(() => { vi.advanceTimersByTime(50); });
+      act(() => { vi.advanceTimersByTime(80); });
     }
     expect(result.current.inputLocked).toBe(false);
     act(() => {
@@ -177,7 +177,7 @@ describe('useEngineBridge Worker State Machine', () => {
     act(() => { window.dispatchEvent(new Event('pageshow')); });
     for (let i = 0; i < 3; i++) {
       expect(result.current.activeProbe).toBeNull();
-      act(() => { vi.advanceTimersByTime(550); });
+      act(() => { vi.advanceTimersByTime(580); });
     }
     expect(result.current.activeProbe).toEqual(probe);
     act(() => {
@@ -202,7 +202,7 @@ describe('useEngineBridge Worker State Machine', () => {
     });
     for (let i = 0; i < 3; i++) {
       expect(result.current.forensicReport).toBeNull();
-      act(() => { vi.advanceTimersByTime(550); });
+      act(() => { vi.advanceTimersByTime(580); });
     }
     expect(result.current.forensicReport?.matchSeed).toBe(5);
     rerender(false);
@@ -211,7 +211,7 @@ describe('useEngineBridge Worker State Machine', () => {
 
   it('requires the actual landing and collection acknowledgements, ignoring stale ones', () => {
     vi.useFakeTimers();
-    const { result } = renderHook(() => useEngineBridge('Master450', 500, true, true));
+    const { result } = renderHook(() => useEngineBridge('Master450', 2000, true, true));
     const table = MockWorker.instances[0]!;
     act(() => emitTurns('Terminal'));
     expect(result.current.phase).toBe('deal');
@@ -225,18 +225,41 @@ describe('useEngineBridge Worker State Machine', () => {
     expect(result.current.phase).toBe('enter');
     expect(result.current.inputLocked).toBe(true);
     act(result.current.finishMotion);
-    act(() => { vi.advanceTimersByTime(1199); });
+    act(() => { vi.advanceTimersByTime(1999); });
     expect(result.current.playback).toEqual(events[0]);
     act(() => { vi.advanceTimersByTime(60); });
     for (const event of events.slice(1,3)) {
       expect(result.current.playback).toEqual(event);
       act(result.current.finishMotion);
-      act(() => { vi.advanceTimersByTime(550); });
+      act(() => { vi.advanceTimersByTime(2080); });
     }
     act(() => { table.emit({ type:'ROUND_TERMINAL', forensicReport: { matchSeed: 7 } }); });
     expect(result.current.phase).toBe('collect');
     expect(result.current.forensicReport).toBeNull();
     act(result.current.finishMotion);
     expect(result.current.forensicReport?.matchSeed).toBe(7);
+  });
+
+  it('keeps public prefixes distinct and collects a standalone TrickWon after a silent window', () => {
+    vi.useFakeTimers();
+    const { result } = renderHook(() => useEngineBridge('Master450', 500, true, true));
+    const table = MockWorker.instances[0]!;
+    const emit = (count: number) => table.emit({ type: 'TABLE_SNAPSHOT', snapshot: {
+      ...botTurnSnapshot, public: { ...botTurnSnapshot.public, eventHistory: events.slice(0, count) },
+    } });
+    act(() => { emit(0); emit(3); emit(4); });
+    expect(result.current.snapshot?.public.eventHistory).toEqual([]);
+    act(result.current.finishMotion);
+    for (let i = 1; i <= 3; i++) {
+      expect(result.current.phase).toBe('enter');
+      expect(result.current.snapshot?.public.eventHistory).toEqual(events.slice(0, i));
+      act(result.current.finishMotion);
+      act(() => { vi.advanceTimersByTime(580); });
+    }
+    expect(result.current.phase).toBe('collect');
+    expect(result.current.snapshot?.public.eventHistory).toEqual(events.slice(0, 3));
+    act(result.current.finishMotion);
+    expect(result.current.phase).toBeUndefined();
+    expect(result.current.snapshot?.public.eventHistory).toEqual(events);
   });
 });

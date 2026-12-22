@@ -31,7 +31,6 @@ export type MotionPhase = 'deal' | 'enter' | 'hold' | 'collect';
 interface Frame {
   event: TurnEvent | null;
   phase: MotionPhase;
-  endTrick?: boolean;
   snapshot: HumanTableSnapshot;
 }
 
@@ -225,7 +224,7 @@ function buildBenchmarkPositions(): Array<{
 }
 
 export function useEngineBridge(
-  budgetPreset: AiBudgetPreset, playbackMs = 1200, arenaVisible = true, motion = false,
+  budgetPreset: AiBudgetPreset, playbackMs = 2000, arenaVisible = true, motion = false,
 ) {
   const tableWorkerRef = useRef<Worker | null>(null);
   const aiWorkerRef = useRef<Worker | null>(null);
@@ -279,15 +278,20 @@ export function useEngineBridge(
   useEffect(() => {
     if (!motion) finishMotion();
   }, [motion, finishMotion]);
+  const suspended = useRef(document.hidden);
   const visible = foreground && arenaVisible;
   useEffect(() => {
-    const hide = () => setForeground(false);
-    const show = () => setForeground(!document.hidden);
+    const hide = () => { suspended.current = true; setForeground(false); };
+    const show = () => { suspended.current = document.hidden; setForeground(!document.hidden); };
     document.addEventListener('visibilitychange', show);
+    document.addEventListener('freeze', hide);
+    document.addEventListener('resume', show);
     window.addEventListener('pagehide', hide);
     window.addEventListener('pageshow', show);
     return () => {
       document.removeEventListener('visibilitychange', show);
+      document.removeEventListener('freeze', hide);
+      document.removeEventListener('resume', show);
       window.removeEventListener('pagehide', hide);
       window.removeEventListener('pageshow', show);
     };
@@ -297,21 +301,28 @@ export function useEngineBridge(
   // A suspended frame clock must not consume the remaining reading time.
   useEffect(() => {
     if (!frame || frame.phase !== 'hold' || !visible) return;
-    const dwell = motion && frame.event?.type === 'ComboPlayed'
-      ? Math.max(1200, playbackMs) : playbackMs;
+    // Leave a paint opportunity after the landing commit. Use wall time
+    // sampled inside rAF, not its timestamp from before a slow render.
+    let painted = false;
     let last: number | undefined;
     let elapsed = 0;
     let raf: number;
-    const tick = (now: number) => {
-      if (last !== undefined && !document.hidden && now - last < 250) {
+    const tick = () => {
+      const now = performance.now();
+      if (!painted || document.hidden || suspended.current) {
+        painted = !document.hidden && !suspended.current;
+        elapsed = 0;
+        last = undefined;
+        raf = requestAnimationFrame(tick);
+        return;
+      }
+      if (last !== undefined && now - last < 250) {
         elapsed += now - last;
       }
       last = now;
-      if (elapsed >= dwell && !document.hidden) {
+      if (elapsed >= playbackMs) {
         setState(prev => prev.queue[0] === frame
-          ? { ...prev, queue: motion && frame.endTrick
-              ? [{ ...frame, phase: 'collect' }, ...prev.queue.slice(1)]
-              : prev.queue.slice(1) }
+          ? { ...prev, queue: prev.queue.slice(1) }
           : prev);
       } else {
         raf = requestAnimationFrame(tick);
@@ -319,7 +330,7 @@ export function useEngineBridge(
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [frame, visible, playbackMs, motion]);
+  }, [frame, visible, playbackMs]);
 
   useEffect(() => {
     if (typeof Worker === 'undefined') {
@@ -381,20 +392,27 @@ export function useEngineBridge(
           const frames: Frame[] = [];
           const animate = motionEnabled.current;
           if (animate && !latestSnapshotRef.current && snapshot.engineStatus !== 'Terminal') {
-            frames.push({ event: null, snapshot, phase: 'deal' });
+            frames.push({ event: null, phase: 'deal',
+              snapshot: { ...snapshot, public: { ...snapshot.public, eventHistory: [] } } });
           }
           const updates = snapshot.public.eventHistory.slice(offset);
-          for (const event of updates) {
+          // Limit each presentation to its public prefix. TrickWon may arrive
+          // without a player action, after a silent cut-window decision.
+          const history = snapshot.public.eventHistory;
+          const through = (end: number): HumanTableSnapshot => ({
+            ...snapshot, public: { ...snapshot.public, eventHistory: history.slice(0, end) },
+          });
+          for (const [index, event] of updates.entries()) {
             if (event.type === 'ComboPlayed' || event.type === 'Passed') {
-              const endTrick = updates.some(e => e.type === 'TrickWon') ||
-                snapshot.public.phase === 'Terminal';
-              // Keep the previous face-up play under the last pass until collection.
-              const prior = latestSnapshotRef.current?.public.currentTrick;
-              const shown = event.type === 'Passed' && !snapshot.public.currentTrick && prior
-                ? { ...snapshot, public: { ...snapshot.public, currentTrick: prior } }
-                : snapshot;
-              frames.push({ event, snapshot: shown, endTrick, phase: animate ? 'enter' : 'hold' });
+              frames.push({ event, snapshot: through(offset + index + 1), phase: animate ? 'enter' : 'hold' });
+            } else if (animate && event.type === 'TrickWon') {
+              frames.push({ event: null, snapshot: through(offset + index), phase: 'collect' });
             }
+          }
+          if (animate && snapshot.public.phase === 'Terminal' &&
+              latestSnapshotRef.current?.public.phase !== 'Terminal' &&
+              !updates.some(e => e.type === 'TrickWon') && history.some(e => e.type === 'ComboPlayed')) {
+            frames.push({ event: null, snapshot, phase: 'collect' });
           }
           latestSnapshotRef.current = snapshot;
           submitted.current = false;
