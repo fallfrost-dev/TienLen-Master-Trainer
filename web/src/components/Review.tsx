@@ -31,7 +31,7 @@ export function Review({review,baseline,score,replay,saved}:{
   return <section className="editorial-section" data-testid="review">
     <h2 className="editorial-heading">Quyết định trong ván vừa chơi</h2>
     {baseline!==undefined && <p>Ván gốc {baseline} điểm · Đánh lại {score} điểm</p>}
-    {!saved && <p>Không đủ chỗ lưu thế bài trên thiết bị.</p>}
+    {!saved && <p>Không thể lưu đầy đủ dữ liệu luyện tập trên thiết bị.</p>}
     {!review?'Đang phân tích…':review.error?'Chưa thể phân tích ván này.':!turns.length?'Bạn chưa có lượt quyết định.':<>
       <p>{turns.length} lượt · {Math.round(review.elapsed)} ms · Điểm dự kiến từ mô phỏng</p>
       {!key.length && <p>Không phát hiện bước ngoặt mất từ 0,4 điểm.</p>}

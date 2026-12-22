@@ -1,4 +1,12 @@
 pub mod json;
+#[cfg(target_arch="wasm32")]
+fn expired()->bool {
+    #[link(wasm_import_module="env")]
+    extern "C" {fn budget_expired()->i32;}
+    // Imported from the worker clock, without shared memory or wall-clock timestamps.
+    unsafe {budget_expired()!=0}
+}
+
 mod review;
 pub use review::{analyze_game, table_replay};
 
@@ -122,6 +130,20 @@ pub extern "C" fn ai_choose_action_json(
         }
 
         let mut ai = MasterAi::new(cfg);
+        #[cfg(target_arch="wasm32")]
+        if json.get("mobile").and_then(Json::as_bool)==Some(true){ai.set_stop_check(expired);}
+        if let Some(p)=json.get("behavior"){
+            let rate=|name:&str|p.get(name).and_then(Json::as_f32).unwrap_or(0.5).clamp(0.,1.);
+            ai.profile=tienlen_ai::behavior::PlayerBehaviorProfile{
+                games_played:p.get("games_played").and_then(Json::as_u64).unwrap_or(0) as u32,
+                pig_hold_tendency:rate("pig_hold_tendency"),
+                bomb_trap_tendency:rate("bomb_trap_tendency"),
+                combo_break_rate:rate("combo_break_rate"),
+                early_tempo_aggression:rate("early_tempo_aggression"),
+                endgame_pair_bias:rate("endgame_pair_bias"),
+                bluff_pass_rate:rate("bluff_pass_rate"),
+            };
+        }
         let (action, stats) = ai.choose_action_with_stats(&view);
 
         let mut out = String::with_capacity(512);

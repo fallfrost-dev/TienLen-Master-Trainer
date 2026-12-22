@@ -134,6 +134,7 @@ impl BotPolicy for BotArchetype {
     }
 }
 pub fn adjust(
+    profile:crate::behavior::PlayerBehaviorProfile,
     modules: u8,
     v: &AiView,
     t: &TableSignals,
@@ -200,7 +201,7 @@ pub fn adjust(
                 }
             }
         }
-        priors[i] *= bonus.exp();
+        priors[i] *= bonus.exp() * profile.action_factor(v,style,m);
         sum += priors[i];
     }
     for p in &mut priors[..candidates.len()] {

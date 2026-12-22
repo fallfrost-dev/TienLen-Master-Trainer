@@ -10,7 +10,7 @@ import {
 import {
   decodeUtf8FromWasm,
   encodeUtf8ToWasm,
-  loadTienLenWasm,
+  loadTienLenWasm, startDecision,
   TienLenWasmExports,
 } from './wasmLoader.ts';
 
@@ -79,8 +79,10 @@ function choose(msg: AiWorkerRequest, post: (reply: AiWorkerResponse) => void) {
 
     try {
       const cleanView = sanitizeAiView(msg.view);
-      const { ptr, len } = encodeUtf8ToWasm(wasmExports, cleanView);
+      const { ptr, len } = encodeUtf8ToWasm(wasmExports, {...cleanView,behavior:msg.behavior,
+        mobile:navigator.maxTouchPoints>0 || /iPhone|iPad|Android/.test(navigator.userAgent)});
       const start = performance.now();
+      startDecision();
       const resultPtr = wasmExports.ai_choose_action_json(
         ptr,
         len,

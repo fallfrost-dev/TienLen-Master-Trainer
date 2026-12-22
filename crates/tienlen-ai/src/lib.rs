@@ -7,6 +7,7 @@
 
 pub mod baselines;
 pub mod belief;
+pub mod behavior;
 pub mod decomp;
 pub mod endgame;
 pub mod ismcts;

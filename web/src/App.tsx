@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {loadBehavior,updateBehavior,behaviorKey} from './utils/behavior.ts';
 import { Review } from './components/Review.tsx';
 import { Puzzles } from './components/Puzzles.tsx';
 import { saveBlunders } from './utils/puzzles.ts';
@@ -239,7 +240,12 @@ export const App: React.FC = () => {
   }, [engine.forensicReport, cue]);
 
   useEffect(()=>{
-    if(engine.review && !engine.review.error) setSaved(saveBlunders(engine.review.turns));
+    if(engine.review && !engine.review.error){
+      const turns=engine.review.turns;
+      setSaved(saveBlunders(turns));
+      try {localStorage.setItem(behaviorKey,JSON.stringify(updateBehavior(loadBehavior(),turns)));}
+      catch {setSaved(false);}
+    }
   },[engine.review]);
   const hudContract = useMemo(
     () =>
@@ -318,7 +324,7 @@ export const App: React.FC = () => {
         cadence,
         timerPolicy,
         drillArchetype,
-        arena:!!mode,
+        arena:!!mode, behavior:loadBehavior(),
         tacticalErrors:profile.tactical?.errors,
         tacticalBalance: profile.tactical?.balance ?? [],
         userProfile: profile,

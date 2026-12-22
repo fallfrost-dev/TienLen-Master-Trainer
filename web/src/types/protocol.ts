@@ -643,7 +643,7 @@ export interface AiSearchStats {
 export type AiWorkerRequest =
   | { type: 'INIT_WASM'; wasmUrl: string; port: MessagePort }
   | {
-      type: 'CHOOSE_ACTION';
+      type: 'CHOOSE_ACTION'; behavior?:import('../utils/behavior.ts').PlayerBehaviorProfile;
       requestId: string;
       /** STRICT: AiWorker receives ONLY sanitized AiView, never GameState or MemoryConfig. */
       view: AiView;
@@ -685,7 +685,7 @@ export type TableWorkerRequest =
   | { type: 'REPLAY'; roundToken:number; turnIndex:number; seed:number }
   | { type: 'INIT_WASM'; wasmUrl: string; port: MessagePort }
   | {
-      type: 'START_ROUND'; arena?:boolean; tacticalErrors?:number[];
+      type: 'START_ROUND'; behavior?:import('../utils/behavior.ts').PlayerBehaviorProfile; arena?:boolean; tacticalErrors?:number[];
       roundToken: number;
       seed: number;
       ruleConfig: RuleConfig;

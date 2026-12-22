@@ -30,6 +30,7 @@ let activeSessionId: number | null = null;
 let activeAssistanceMode: AssistanceMode = 'CombatStandard';
 let lastWasmError = 'WASM Table/Memory engine not initialized yet.';
 
+let behavior: import('../utils/behavior.ts').PlayerBehaviorProfile | undefined;
 let original: number | null = null;
 let roundToken = 0;
 let aiPort: MessagePort;
@@ -131,6 +132,7 @@ async function handle(msg: TableWorkerRequest) {
         pending = null;
         activeSessionId = null;
         activeAssistanceMode = msg.assistanceMode;
+        behavior = msg.behavior;
         const { ptr, len } = encodeUtf8ToWasm(wasmExports, msg);
         const sessionPtr = wasmExports.table_create_session!(ptr, len);
         if (wasmExports.dealloc) wasmExports.dealloc(ptr, len);
@@ -183,7 +185,7 @@ async function handle(msg: TableWorkerRequest) {
           if (view.public.currentTurn !== seat || !view.legalActions.length) continue;
           pending = { requestId: msg.requestId, seat };
           aiPort.postMessage({
-            type: 'CHOOSE_ACTION', requestId: msg.requestId, view,
+            type: 'CHOOSE_ACTION', behavior, requestId: msg.requestId, view,
             style: TABLE_SEATS[seat].archetype, budgetMs: msg.budgetMs,
           });
           return;
@@ -220,6 +222,9 @@ async function handle(msg: TableWorkerRequest) {
             type: 'PROBE_TRIGGERED',
             probe: sanitizeProbeForMode(stepResult.triggeredProbe, activeAssistanceMode),
           });
+        }
+        if (!stepResult.terminal && msg.type==='SUBMIT_HUMAN_ACTION' && activeSessionId===original) {
+          wasmExports.scan_latest?.(activeSessionId);
         }
         if (stepResult.terminal) {
           post({

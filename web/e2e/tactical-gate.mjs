@@ -23,7 +23,7 @@ for(let memoryLevel=1; memoryLevel<=5; memoryLevel++) {
   for(let game=0; game<160; game++) {
     const seed=game%80+1
     let rand=seed
-    w=new WebAssembly.Instance(wasm).exports
+    w=new WebAssembly.Instance(wasm,{env:{budget_expired:()=>0}}).exports
     const {sessionId:id}=call('table_create_session',{seed,memoryLevel,tacticalBalance:balance,
       assistanceMode:'CombatStandard',cadence:'Standard',ruleConfig:{gameMode:'NhatNhiBaBet'}})
     let report

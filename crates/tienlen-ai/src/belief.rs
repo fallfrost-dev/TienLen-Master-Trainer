@@ -29,7 +29,7 @@ pub struct BeliefModel {
     pub forced_3s_seat: Option<usize>,
     pub forbidden_1card: [u64; 4],
     pub log_odds: [[f32; 52]; 4],
-    exp_weights: [[f64; 52]; 4],
+    pub(crate) exp_weights: [[f64; 52]; 4],
     combo_passes: Vec<ComboPassEvent>,
     pub gibbs_temp: f32,
     pub use_inference: bool,

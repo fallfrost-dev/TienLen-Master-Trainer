@@ -9,6 +9,8 @@ use crate::params::{AiRootMoveEval, AiSearchStats, SolverKind};
 use crate::sim::SimState;
 
 const TT_SIZE: usize = 65_536;
+pub const TT_BYTES:usize=TT_SIZE*(std::mem::size_of::<AbTtEntry>()+std::mem::size_of::<MaxNTtEntry>());
+const _:()=assert!(TT_BYTES<=16*1024*1024);
 const TT_MASK: usize = TT_SIZE - 1;
 const INF_SCORE: i32 = 1_000_000;
 const MAX_SOLVER_PLY: usize = 48;
@@ -239,8 +241,9 @@ fn combo_kind_index(c: Combo) -> usize {
 /// stack memory remains tiny.
 pub struct EndgameSolver {
     zobrist: ZobristTables,
-    ab_tt: Vec<AbTtEntry>,
-    maxn_tt: Vec<MaxNTtEntry>,
+    pub(crate) expired: Option<fn()->bool>,
+    ab_tt: Box<[AbTtEntry]>,
+    maxn_tt: Box<[MaxNTtEntry]>,
     killers: [[PackedMove; 2]; MAX_SOLVER_PLY],
     nodes: u32,
     node_limit: u32,
@@ -257,8 +260,9 @@ impl EndgameSolver {
     pub fn new() -> Self {
         Self {
             zobrist: ZobristTables::new(),
-            ab_tt: vec![AbTtEntry::default(); TT_SIZE],
-            maxn_tt: vec![MaxNTtEntry::default(); TT_SIZE],
+            expired:None,
+            ab_tt: vec![AbTtEntry::default(); TT_SIZE].into_boxed_slice(),
+            maxn_tt: vec![MaxNTtEntry::default(); TT_SIZE].into_boxed_slice(),
             killers: [[PackedMove(0); 2]; MAX_SOLVER_PLY],
             nodes: 0,
             node_limit: 80_000,
@@ -361,7 +365,7 @@ impl EndgameSolver {
             return state.final_scores[viewer as usize] - state.public_scores_delta[viewer as usize];
         }
         self.nodes = self.nodes.saturating_add(1);
-        if self.nodes > self.node_limit || ply >= MAX_SOLVER_PLY {
+        if self.nodes > self.node_limit || ply >= MAX_SOLVER_PLY || (self.nodes % 256 == 0 && self.expired.is_some_and(|f|f())) {
             self.aborted = true;
             return 0;
         }
@@ -484,7 +488,7 @@ impl EndgameSolver {
             return d;
         }
         self.nodes = self.nodes.saturating_add(1);
-        if self.nodes > self.node_limit || ply >= MAX_SOLVER_PLY {
+        if self.nodes > self.node_limit || ply >= MAX_SOLVER_PLY || (self.nodes % 256 == 0 && self.expired.is_some_and(|f|f())) {
             self.aborted = true;
             return [0; 4];
         }
@@ -725,6 +729,7 @@ pub fn solve_root_endgame(
     let mut used_maxn = false;
 
     for _ in 0..det_count {
+        if solver.expired.is_some_and(|f|f()) {return None;}
         let sampled = belief.sample_determinization(rng);
         let root_state = SimState::from_view(view, sampled);
 

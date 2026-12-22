@@ -55,6 +55,7 @@ pub struct MasterAi {
     pub config: AiConfig,
     /// Ablation bits: pruning, threat solver, table features.
     pub modules: u8,
+    pub profile: crate::behavior::PlayerBehaviorProfile,
     rng: Xoshiro256PlusPlus,
     solver: EndgameSolver,
     last_stats: Option<AiSearchStats>,
@@ -66,6 +67,7 @@ impl MasterAi {
         Self {
             config,
             modules: 5,
+            profile: Default::default(),
             rng,
             solver: EndgameSolver::new(),
             last_stats: None,
@@ -74,6 +76,10 @@ impl MasterAi {
 
     pub fn for_style(style: BotArchetype, seed: u64) -> Self {
         Self::new(AiConfig::master(style, seed))
+    }
+
+    pub fn set_stop_check(&mut self, check:fn()->bool) {
+        self.solver.expired=Some(check);
     }
 
     pub fn last_search_stats(&self) -> Option<&AiSearchStats> {
@@ -137,9 +143,10 @@ impl MasterAi {
         self.rng = Xoshiro256PlusPlus::from_seed(self.config.seed ^ view_hash);
 
         // 2. Construct Bayesian Belief Model solely from public events & my_hand
-        let belief =
+        let mut belief =
             BeliefModel::from_view(view, &self.config.params, self.config.use_belief_inference);
 
+        self.profile.apply(&mut belief,self.config.style);
         // 3. Exact Hybrid Endgame Solver trigger
         let total_remaining: u8 = view.public.hand_counts.iter().sum();
         let active_opps = (0..4usize)
@@ -248,8 +255,11 @@ impl MasterAi {
             true,
         );
 
-        threat::adjust(self.modules,view,&threat,self.config.style,&root_candidates[..root_cand_len],&mut root_priors);
+        threat::adjust(self.profile,self.modules,view,&threat,self.config.style,&root_candidates[..root_cand_len],&mut root_priors);
+        let mut completed=0;
         for _iter in 0..iters {
+            if _iter>0 && self.solver.expired.is_some_and(|f|f()) {break;}
+            completed+=1;
             let sampled = belief.sample_determinization(&mut self.rng);
             let mut sim = SimState::from_view(view, sampled);
 
@@ -414,8 +424,8 @@ impl MasterAi {
             return (
                 act,
                 AiSearchStats {
-                    iterations: iters,
-                    determinizations: iters,
+                    iterations: completed,
+                    determinizations: completed,
                     solver_used: SolverKind::Ismcts,
                     elapsed_ms: 0,
                     root_top_moves: vec![AiRootMoveEval {
@@ -473,8 +483,8 @@ impl MasterAi {
         (
             chosen_action,
             AiSearchStats {
-                iterations: iters,
-                determinizations: iters,
+                iterations: completed,
+                determinizations: completed,
                 solver_used: SolverKind::Ismcts,
                 elapsed_ms: 0,
                 root_top_moves: evals,

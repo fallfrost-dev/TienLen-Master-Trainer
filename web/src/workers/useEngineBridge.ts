@@ -536,6 +536,7 @@ export function useEngineBridge(
       ruleConfig: RuleConfig;
       memoryLevel: MemoryLevel;
       assistanceMode: AssistanceMode;
+      behavior?:import('../utils/behavior.ts').PlayerBehaviorProfile;
       arena?:boolean;
       tacticalErrors?:number[];
       tacticalBalance?: boolean[];
