@@ -18,6 +18,7 @@ fn game(index: usize, mask: u8, mode: &str, it: u32) -> [f64; 6] {
         cfg.game_mode = GameMode::NhatNhiBaBet;
     }
     let mut game = GameState::new(seed, cfg, false, Some(PlayerId(((seed >> 2) & 3) as u8)));
+    let instant = game.is_terminal();
     let mut agents: [Box<dyn AiAgent>; 4] = std::array::from_fn(|s| -> Box<dyn AiAgent> {
         let rng = seed ^ ((s as u64 + 1) * 0x101);
         if s == seat {
@@ -28,6 +29,9 @@ fn game(index: usize, mask: u8, mode: &str, it: u32) -> [f64; 6] {
             cfg.iterations = it;
             if it == 160 {
                 cfg.endgame_determinizations = 10;
+            }
+            if std::env::args().nth(5).as_deref() == Some("round1") {
+                cfg.params.win_vs_ev_lambda = 0.;
             }
             let mut bot = MasterAi::new(cfg);
             bot.modules = mask;
@@ -61,17 +65,20 @@ fn game(index: usize, mask: u8, mode: &str, it: u32) -> [f64; 6] {
         } else {
             0.
         },
-        (hand.len() == 13 && !win) as u8 as f64,
-        (thoi_penalty(hand, &cfg.penalties) > 0) as u8 as f64,
+        (!instant && hand.len() == 13 && !win) as u8 as f64,
+        (!instant && thoi_penalty(hand, &cfg.penalties) > 0) as u8 as f64,
         (score.iter().sum::<i32>() - score[seat]) as f64 / 3.,
     ]
 }
 fn main() {
     let args: Vec<_> = std::env::args().collect();
     let n: usize = args[2].parse().unwrap();
-    assert!(n % 4 == 0);
+    assert!(n >= 8 && n % 4 == 0);
+    assert!(matches!(args[1].as_str(), "rank" | "duel" | "heuristic"));
+    let mut control = None;
     let it = args[3].parse().unwrap();
     for mask in args[4].split(',').map(|m| m.parse::<u8>().unwrap()) {
+        assert!(mask <= 8);
         let cursor = AtomicUsize::new(0);
         let mode = &args[1];
         let mut rows = std::thread::scope(|scope| {
@@ -97,13 +104,39 @@ fn main() {
         rows.sort_by_key(|r| r.0);
         let avg = |j: usize| rows.iter().map(|r| r.1[j]).sum::<f64>() / n as f64;
         let rank_n = rows.iter().filter(|r| r.1[2] > 0.).count();
-        let rank = avg(2) * n as f64 / rank_n as f64;
+        let rank = if rank_n == 0 {
+            "N/A".to_string()
+        } else {
+            format!("{:.3}", avg(2) * n as f64 / rank_n as f64)
+        };
+        let deals: Vec<f64> = rows
+            .chunks_exact(4)
+            .map(|d| d.iter().map(|r| r.1[1]).sum::<f64>() / 4.)
+            .collect();
+        if mask == 8 {
+            control = Some(deals);
+        } else if let Some(base) = &control {
+            let m = deals.len() as f64;
+            let delta = deals.iter().zip(base).map(|(x, y)| x - y).sum::<f64>() / m;
+            let se = (deals
+                .iter()
+                .zip(base)
+                .map(|(x, y)| (x - y - delta).powi(2))
+                .sum::<f64>()
+                / (m * (m - 1.)))
+                .sqrt();
+            println!(
+                "vs control EV={delta:.4} CI95=[{:.3},{:.3}]",
+                delta - 1.96 * se,
+                delta + 1.96 * se
+            );
+        }
         let diff = avg(1) - avg(5);
         let var = rows
             .chunks_exact(4)
             .map(|d| (d.iter().map(|r| r.1[1] - r.1[5]).sum::<f64>() / 4. - diff).powi(2))
             .sum::<f64>();
         let se = (var / ((n / 4) * (n / 4 - 1)) as f64).sqrt();
-        println!("{mode} {mask} n={n} it={it} win={:.2} EV={:.4} rank={rank:.3} ranked={rank_n} cong={:.2} stale={:.2} oppEV={:.4} diff95=[{:.3},{:.3}]",100.*avg(0),avg(1),100.*avg(3),100.*avg(4),avg(5),diff-1.96*se,diff+1.96*se);
+        println!("{mode} {mask} n={n} it={it} win={:.2} EV={:.4} rank={rank} ranked={rank_n} cong={:.2} stale={:.2} oppEV={:.4} diff95=[{:.3},{:.3}]",100.*avg(0),avg(1),100.*avg(3),100.*avg(4),avg(5),diff-1.96*se,diff+1.96*se);
     }
 }

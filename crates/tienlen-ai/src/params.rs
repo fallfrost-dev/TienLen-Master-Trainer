@@ -156,7 +156,7 @@ impl AiParams {
                 c_puct: 1.4335457,
                 fpu_penalty: 0.041669875,
                 prior_temp: 0.4000000,
-                win_vs_ev_lambda: 0.0,
+                win_vs_ev_lambda: 0.25,
                 eff_turn_weight: 1.1917261,
                 boss_control_bonus: 0.77278316,
                 two_preservation: 0.968191,
